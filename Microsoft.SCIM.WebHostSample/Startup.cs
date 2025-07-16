@@ -16,6 +16,7 @@ namespace Microsoft.SCIM.WebHostSample
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Hosting;
     using Microsoft.IdentityModel.Tokens;
+    using Microsoft.SCIM.WebHostSample.Extensions;
     using Microsoft.SCIM.WebHostSample.Provider;
     using Newtonsoft.Json;
 
@@ -100,6 +101,9 @@ namespace Microsoft.SCIM.WebHostSample
             app.UseHttpsRedirection();
             app.UseAuthentication();
             app.UseAuthorization();
+
+            // NEW: populate RequestContext so that lower layers have access
+            app.UseRequestContext();
 
             app.UseEndpoints(
                 (IEndpointRouteBuilder endpoints) =>
