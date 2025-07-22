@@ -1,4 +1,4 @@
-ï»¿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -9,6 +9,7 @@ namespace Microsoft.SCIM
     using System.Globalization;
     using System.Linq;
     using System.Web;
+    using System.Diagnostics; // Added for high-precision timing
 
     public sealed class Filter : IFilter
     {
@@ -27,6 +28,9 @@ namespace Microsoft.SCIM
         private const string TemplateComparison = "{0} {1} {2}";
         private const string TemplateConjunction = "{0} {1} {2}";
         private const string TemplateNesting = "({0})";
+
+        // Static monitor instance so this class can emit logs even when created manually (outside DI)
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
 
         private static readonly Lazy<char[]> ReservedCharactersPerRfc3986 =
             new Lazy<char[]>(
@@ -47,39 +51,74 @@ namespace Microsoft.SCIM
 
         private Filter()
         {
+            // Empty private constructor – no logging required as per guidance for single/empty methods.
         }
 
         public Filter(string attributePath, ComparisonOperator filterOperator, string comparisonValue)
         {
-            if (string.IsNullOrWhiteSpace(attributePath))
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)} constructor 1 started", $"attributePath: {attributePath}, filterOperator: {filterOperator}, comparisonValue: {comparisonValue}"));
+            try
             {
-                throw new ArgumentNullException(nameof(attributePath));
-            }
+                if (string.IsNullOrWhiteSpace(attributePath))
+                {
+                    throw new ArgumentNullException(nameof(attributePath));
+                }
 
-            if (string.IsNullOrWhiteSpace(comparisonValue))
+                if (string.IsNullOrWhiteSpace(comparisonValue))
+                {
+                    throw new ArgumentNullException(nameof(comparisonValue));
+                }
+
+                this.AttributePath = attributePath;
+                this.FilterOperator = filterOperator;
+                this.ComparisonValue = comparisonValue;
+                this.DataType = AttributeDataType.@string;
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentNullException(nameof(comparisonValue));
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            this.AttributePath = attributePath;
-            this.FilterOperator = filterOperator;
-            this.ComparisonValue = comparisonValue;
-            this.DataType = AttributeDataType.@string;
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)} constructor 1 finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         public Filter(IFilter other)
             : this(other?.AttributePath, other.FilterOperator, other?.ComparisonValue)
         {
-            if (null == other)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)} constructor 2 started", $"other is null: {other == null}"));
+            try
             {
-                throw new ArgumentNullException(nameof(other));
+                if (null == other)
+                {
+                    throw new ArgumentNullException(nameof(other));
+                }
+
+                this.DataType = other.DataType;
+
+                if (other.AdditionalFilter != null)
+                {
+                    this.AdditionalFilter = new Filter(other.AdditionalFilter);
+                }
             }
-
-            this.DataType = other.DataType;
-
-            if (other.AdditionalFilter != null)
+            catch (Exception ex)
             {
-                this.AdditionalFilter = new Filter(other.AdditionalFilter);
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)} constructor 2 finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
         }
 
@@ -170,247 +209,375 @@ namespace Microsoft.SCIM
 
         private static IReadOnlyDictionary<string, string> InitializeReservedCharacter2396Encodings()
         {
-            Dictionary<string, string> result =
-                Filter.ReservedCharacterEncodingsPerRfc3986.Value
-                .ToDictionary(
-                    (KeyValuePair<string, string> item) => item.Key,
-                    (KeyValuePair<string, string> item) => item.Value);
-            result.Add(Filter.Space, Filter.EncodingSpacePer2396);
-            return result;
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)}.{nameof(InitializeReservedCharacter2396Encodings)} started", string.Empty));
+            try
+            {
+                Dictionary<string, string> result =
+                    Filter.ReservedCharacterEncodingsPerRfc3986.Value
+                    .ToDictionary(
+                        (KeyValuePair<string, string> item) => item.Key,
+                        (KeyValuePair<string, string> item) => item.Value);
+                result.Add(Filter.Space, Filter.EncodingSpacePer2396);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)}.{nameof(InitializeReservedCharacter2396Encodings)} finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         private static IReadOnlyDictionary<string, string> InitializeReservedCharacter3986Encodings()
         {
-            Dictionary<string, string> result =
-                new Dictionary<string, string>(Filter.ReservedCharactersPerRfc3986.Value.Length);
-            foreach (char character in Filter.ReservedCharactersPerRfc3986.Value)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)}.{nameof(InitializeReservedCharacter3986Encodings)} started", string.Empty));
+            try
             {
-                string from = character.ToString(CultureInfo.InvariantCulture);
-                string to = HttpUtility.UrlEncode(from);
-                result.Add(from, to);
+                Dictionary<string, string> result =
+                    new Dictionary<string, string>(Filter.ReservedCharactersPerRfc3986.Value.Length);
+                foreach (char character in Filter.ReservedCharactersPerRfc3986.Value)
+                {
+                    string from = character.ToString(CultureInfo.InvariantCulture);
+                    string to = HttpUtility.UrlEncode(from);
+                    result.Add(from, to);
+                }
+                return result;
             }
-            return result;
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)}.{nameof(InitializeReservedCharacter3986Encodings)} finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         public string Serialize()
         {
-            ComparisonOperatorValue operatorValue;
-            switch (this.FilterOperator)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)}.{nameof(Serialize)} started", string.Empty));
+            try
             {
-                case ComparisonOperator.BitAnd:
-                    operatorValue = ComparisonOperatorValue.bitAnd;
-                    break;
-                case ComparisonOperator.EndsWith:
-                    operatorValue = ComparisonOperatorValue.ew;
-                    break;
-                case ComparisonOperator.Equals:
-                    operatorValue = ComparisonOperatorValue.eq;
-                    break;
-                case ComparisonOperator.EqualOrGreaterThan:
-                    operatorValue = ComparisonOperatorValue.ge;
-                    break;
-                case ComparisonOperator.GreaterThan:
-                    operatorValue = ComparisonOperatorValue.gt;
-                    break;
-                case ComparisonOperator.EqualOrLessThan:
-                    operatorValue = ComparisonOperatorValue.le;
-                    break;
-                case ComparisonOperator.LessThan:
-                    operatorValue = ComparisonOperatorValue.lt;
-                    break;
-                case ComparisonOperator.Includes:
-                    operatorValue = ComparisonOperatorValue.includes;
-                    break;
-                case ComparisonOperator.IsMemberOf:
-                    operatorValue = ComparisonOperatorValue.isMemberOf;
-                    break;
-                case ComparisonOperator.MatchesExpression:
-                    operatorValue = ComparisonOperatorValue.matchesExpression;
-                    break;
-                case ComparisonOperator.NotBitAnd:
-                    operatorValue = ComparisonOperatorValue.notBitAnd;
-                    break;
-                case ComparisonOperator.NotEquals:
-                    operatorValue = ComparisonOperatorValue.ne;
-                    break;
-                case ComparisonOperator.NotMatchesExpression:
-                    operatorValue = ComparisonOperatorValue.notMatchesExpression;
-                    break;
-                default:
-                    string notSupportedValue = Enum.GetName(typeof(ComparisonOperator), this.FilterOperator);
-                    throw new NotSupportedException(notSupportedValue);
-            }
+                ComparisonOperatorValue operatorValue;
+                switch (this.FilterOperator)
+                {
+                    case ComparisonOperator.BitAnd:
+                        operatorValue = ComparisonOperatorValue.bitAnd;
+                        break;
+                    case ComparisonOperator.EndsWith:
+                        operatorValue = ComparisonOperatorValue.ew;
+                        break;
+                    case ComparisonOperator.Equals:
+                        operatorValue = ComparisonOperatorValue.eq;
+                        break;
+                    case ComparisonOperator.EqualOrGreaterThan:
+                        operatorValue = ComparisonOperatorValue.ge;
+                        break;
+                    case ComparisonOperator.GreaterThan:
+                        operatorValue = ComparisonOperatorValue.gt;
+                        break;
+                    case ComparisonOperator.EqualOrLessThan:
+                        operatorValue = ComparisonOperatorValue.le;
+                        break;
+                    case ComparisonOperator.LessThan:
+                        operatorValue = ComparisonOperatorValue.lt;
+                        break;
+                    case ComparisonOperator.Includes:
+                        operatorValue = ComparisonOperatorValue.includes;
+                        break;
+                    case ComparisonOperator.IsMemberOf:
+                        operatorValue = ComparisonOperatorValue.isMemberOf;
+                        break;
+                    case ComparisonOperator.MatchesExpression:
+                        operatorValue = ComparisonOperatorValue.matchesExpression;
+                        break;
+                    case ComparisonOperator.NotBitAnd:
+                        operatorValue = ComparisonOperatorValue.notBitAnd;
+                        break;
+                    case ComparisonOperator.NotEquals:
+                        operatorValue = ComparisonOperatorValue.ne;
+                        break;
+                    case ComparisonOperator.NotMatchesExpression:
+                        operatorValue = ComparisonOperatorValue.notMatchesExpression;
+                        break;
+                    default:
+                        string notSupportedValue = Enum.GetName(typeof(ComparisonOperator), this.FilterOperator);
+                        throw new NotSupportedException(notSupportedValue);
+                }
 
-            string rightHandSide;
-            AttributeDataType effectiveDataType = this.DataType ?? AttributeDataType.@string;
-            switch (effectiveDataType)
-            {
-                case AttributeDataType.boolean:
-                case AttributeDataType.@decimal:
-                case AttributeDataType.integer:
-                    rightHandSide = this.ComparisonValue;
-                    break;
-                default:
-                    rightHandSide =
-                        string.Format(
-                            CultureInfo.InvariantCulture,
-                            Filter.ComparisonValueTemplate,
-                            this.ComparisonValue);
-                    break;
-            }
+                string rightHandSide;
+                AttributeDataType effectiveDataType = this.DataType ?? AttributeDataType.@string;
+                switch (effectiveDataType)
+                {
+                    case AttributeDataType.boolean:
+                    case AttributeDataType.@decimal:
+                    case AttributeDataType.integer:
+                        rightHandSide = this.ComparisonValue;
+                        break;
+                    default:
+                        rightHandSide =
+                            string.Format(
+                                CultureInfo.InvariantCulture,
+                                Filter.ComparisonValueTemplate,
+                                this.ComparisonValue);
+                        break;
+                }
 
-            string filter =
-                string.Format(
-                    CultureInfo.InvariantCulture,
-                    Filter.TemplateComparison,
-                    this.AttributePath,
-                    operatorValue,
-                    rightHandSide);
-            string result;
-            if (this.AdditionalFilter != null)
-            {
-                string additionalFilter = this.AdditionalFilter.Serialize();
-                result =
+                string filter =
                     string.Format(
                         CultureInfo.InvariantCulture,
-                        Filter.TemplateConjunction,
-                        filter,
-                        Filter.LogicalOperatorValue.and,
-                        additionalFilter);
+                        Filter.TemplateComparison,
+                        this.AttributePath,
+                        operatorValue,
+                        rightHandSide);
+                string result;
+                if (this.AdditionalFilter != null)
+                {
+                    string additionalFilter = this.AdditionalFilter.Serialize();
+                    result =
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            Filter.TemplateConjunction,
+                            filter,
+                            Filter.LogicalOperatorValue.and,
+                            additionalFilter);
+                }
+                else
+                {
+                    result = filter;
+                }
+                return result;
             }
-            else
+            catch (Exception ex)
             {
-                result = filter;
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-            return result;
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)}.{nameof(Serialize)} finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         public override string ToString()
         {
-            string result = this.Serialize();
-            return result;
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)}.{nameof(ToString)} started", string.Empty));
+            try
+            {
+                string result = this.Serialize();
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)}.{nameof(ToString)} finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         public static string ToString(IReadOnlyCollection<IFilter> filters)
         {
-            if (null == filters)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)}.{nameof(ToString)}(collection) started", $"filters count: {filters?.Count}"));
+            try
             {
-                throw new ArgumentNullException(nameof(filters));
-            }
+                if (null == filters)
+                {
+                    throw new ArgumentNullException(nameof(filters));
+                }
 
-            string placeholder = Guid.NewGuid().ToString();
-            string allFilters = null;
-            foreach (IFilter filter in filters)
+                string placeholder = Guid.NewGuid().ToString();
+                string allFilters = null;
+                foreach (IFilter filter in filters)
+                {
+                    Filter clone = new Filter(filter);
+                    clone.ComparisonValue = placeholder;
+                    string currentFilter = clone.Serialize();
+                    string encodedFilter = 
+                        HttpUtility
+                        .UrlEncode(currentFilter)
+                        .Replace(placeholder, filter.ComparisonValueEncoded, StringComparison.InvariantCulture);
+                    if (string.IsNullOrWhiteSpace(allFilters))
+                    {
+                        allFilters =
+                            filters.Count > 1 ?
+                                string.Format(CultureInfo.InvariantCulture, Filter.TemplateNesting, encodedFilter) :
+                                encodedFilter;
+                    }
+                    else
+                    {
+                        string rightHandSide =
+                            filter.AdditionalFilter != null || filters.Count > 1 ?
+                                string.Format(CultureInfo.InvariantCulture, Filter.TemplateNesting, encodedFilter) :
+                                encodedFilter;
+                        allFilters =
+                            string.Format(
+                                CultureInfo.InvariantCulture,
+                                Filter.TemplateConjunction,
+                                allFilters,
+                                Filter.LogicalOperatorValue.or,
+                                rightHandSide);
+                    }
+                }
+
+                string result =
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        Filter.Template,
+                        allFilters);
+                return result;
+            }
+            catch (Exception ex)
             {
-                Filter clone = new Filter(filter);
-                clone.ComparisonValue = placeholder;
-                string currentFilter = clone.Serialize();
-                string encodedFilter = 
-                    HttpUtility
-                    .UrlEncode(currentFilter)
-                    .Replace(placeholder, filter.ComparisonValueEncoded, StringComparison.InvariantCulture);
-                if (string.IsNullOrWhiteSpace(allFilters))
-                {
-                    allFilters =
-                        filters.Count > 1 ?
-                            string.Format(CultureInfo.InvariantCulture, Filter.TemplateNesting, encodedFilter) :
-                            encodedFilter;
-                }
-                else
-                {
-                    string rightHandSide =
-                        filter.AdditionalFilter != null || filters.Count > 1 ?
-                            string.Format(CultureInfo.InvariantCulture, Filter.TemplateNesting, encodedFilter) :
-                            encodedFilter;
-                    allFilters =
-                        string.Format(
-                            CultureInfo.InvariantCulture,
-                            Filter.TemplateConjunction,
-                            allFilters,
-                            Filter.LogicalOperatorValue.or,
-                            rightHandSide);
-                }
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            string result =
-                string.Format(
-                    CultureInfo.InvariantCulture,
-                    Filter.Template,
-                    allFilters);
-            return result;
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)}.{nameof(ToString)}(collection) finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         public static bool TryParse(string filterExpression, out IReadOnlyCollection<IFilter> filters)
         {
-            string expression = filterExpression?.Trim()?.Unquote();
-
-            if (string.IsNullOrWhiteSpace(expression))
-            {
-                throw new ArgumentNullException(nameof(filterExpression));
-            }
-
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)}.{nameof(TryParse)} started", $"filterExpression: {filterExpression}"));
+            filters = null; // Ensure out parameter is always assigned before any return path.
+            bool result;
             try
             {
-                IReadOnlyCollection<IFilter> buffer = new FilterExpression(expression).ToFilters();
-                filters = buffer;
-                return true;
+                string expression = filterExpression?.Trim()?.Unquote();
+
+                if (string.IsNullOrWhiteSpace(expression))
+                {
+                    throw new ArgumentNullException(nameof(filterExpression));
+                }
+
+                try
+                {
+                    IReadOnlyCollection<IFilter> buffer = new FilterExpression(expression).ToFilters();
+                    filters = buffer;
+                    result = true;
+                }
+                catch (ArgumentOutOfRangeException ex)
+                {
+                    caughtException = ex;
+                    StaticMonitor.Report(new ExceptionNotification(ex));
+                    filters = null;
+                    result = false;
+                }
+                catch (ArgumentException ex)
+                {
+                    caughtException = ex;
+                    StaticMonitor.Report(new ExceptionNotification(ex));
+                    filters = null;
+                    result = false;
+                }
+                catch (InvalidOperationException ex)
+                {
+                    caughtException = ex;
+                    StaticMonitor.Report(new ExceptionNotification(ex));
+                    filters = null;
+                    result = false;
+                }
             }
-            catch (ArgumentOutOfRangeException)
+            catch (Exception ex)
             {
-                filters = null;
-                return false;
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-            catch (ArgumentException)
+            finally
             {
-                filters = null;
-                return false;
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)}.{nameof(TryParse)} finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
-            catch (InvalidOperationException)
-            {
-                filters = null;
-                return false;
-            }
+            return result;
         }
 
         private static void Validate(AttributeDataType? dataType, string value)
         {
-            if (!dataType.HasValue || string.IsNullOrWhiteSpace(value))
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)}.{nameof(Validate)} started", $"dataType: {dataType}, value: {value}"));
+            try
             {
-                return;
-            }
+                if (!dataType.HasValue || string.IsNullOrWhiteSpace(value))
+                {
+                    return;
+                }
 
-            switch (dataType.Value)
+                switch (dataType.Value)
+                {
+                    case AttributeDataType.boolean:
+                        if (!bool.TryParse(value, out bool _))
+                        {
+                            throw new InvalidOperationException(
+                                SystemForCrossDomainIdentityManagementProtocolResources.ExceptionInvalidValue);
+                        }
+                        break;
+                    case AttributeDataType.@decimal:
+                        if (!double.TryParse(value, out double _))
+                        {
+                            throw new InvalidOperationException(
+                                SystemForCrossDomainIdentityManagementProtocolResources.ExceptionInvalidValue);
+                        }
+                        break;
+                    case AttributeDataType.integer:
+                        if (!long.TryParse(value, out long _))
+                        {
+                            throw new InvalidOperationException(
+                                SystemForCrossDomainIdentityManagementProtocolResources.ExceptionInvalidValue);
+                        }
+                        break;
+                    case AttributeDataType.binary:
+                    case AttributeDataType.complex:
+                    case AttributeDataType.dateTime:
+                    case AttributeDataType.reference:
+                    case AttributeDataType.@string:
+                        break;
+                    default:
+                        string unsupported = Enum.GetName(typeof(AttributeDataType), dataType.Value);
+                        throw new NotSupportedException(unsupported);
+                }
+            }
+            catch (Exception ex)
             {
-                case AttributeDataType.boolean:
-                    if (!bool.TryParse(value, out bool _))
-                    {
-                        throw new InvalidOperationException(
-                            SystemForCrossDomainIdentityManagementProtocolResources.ExceptionInvalidValue);
-                    }
-                    break;
-                case AttributeDataType.@decimal:
-                    if (!double.TryParse(value, out double _))
-                    {
-                        throw new InvalidOperationException(
-                            SystemForCrossDomainIdentityManagementProtocolResources.ExceptionInvalidValue);
-                    }
-                    break;
-                case AttributeDataType.integer:
-                    if (!long.TryParse(value, out long _))
-                    {
-                        throw new InvalidOperationException(
-                            SystemForCrossDomainIdentityManagementProtocolResources.ExceptionInvalidValue);
-                    }
-                    break;
-                case AttributeDataType.binary:
-                case AttributeDataType.complex:
-                case AttributeDataType.dateTime:
-                case AttributeDataType.reference:
-                case AttributeDataType.@string:
-                    break;
-                default:
-                    string unsupported = Enum.GetName(typeof(AttributeDataType), dataType.Value);
-                    throw new NotSupportedException(unsupported);
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(Filter)}.{nameof(Validate)} finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
         }
     }

@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -6,6 +6,7 @@ namespace Microsoft.SCIM
 {
     using System;
     using System.Net.Http;
+    using System.Diagnostics;
 
     public abstract class Extension : IExtension
     {
@@ -15,6 +16,9 @@ namespace Microsoft.SCIM
         private const string ArgumentNameSchemaIdentifier = "schemaIdentifier";
         private const string ArgumentNameTypeName = "typeName";
 
+        // Static monitor instance for emitting logs from within this class
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
+
         protected Extension(
             string schemaIdentifier,
             string typeName,
@@ -22,26 +26,50 @@ namespace Microsoft.SCIM
             Type controller,
             JsonDeserializingFactory jsonDeserializingFactory)
         {
-            if (string.IsNullOrWhiteSpace(schemaIdentifier))
+            // Begin logging for constructor execution
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{nameof(Extension)} constructor started",
+                    $"schemaIdentifier: {schemaIdentifier}, typeName: {typeName}, path: {path}, controller: {controller?.FullName ?? "null"}"));
+            try
             {
-                throw new ArgumentNullException(Extension.ArgumentNameSchemaIdentifier);
-            }
+                if (string.IsNullOrWhiteSpace(schemaIdentifier))
+                {
+                    throw new ArgumentNullException(Extension.ArgumentNameSchemaIdentifier);
+                }
 
-            if (string.IsNullOrWhiteSpace(typeName))
+                if (string.IsNullOrWhiteSpace(typeName))
+                {
+                    throw new ArgumentNullException(Extension.ArgumentNameTypeName);
+                }
+
+                if (string.IsNullOrWhiteSpace(path))
+                {
+                    throw new ArgumentNullException(Extension.ArgumentNamePath);
+                }
+
+                this.SchemaIdentifier = schemaIdentifier;
+                this.TypeName = typeName;
+                this.Path = path;
+                this.Controller = controller ?? throw new ArgumentNullException(Extension.ArgumentNameController);
+                this.JsonDeserializingFactory = jsonDeserializingFactory ?? throw new ArgumentNullException(Extension.ArgumentNameJsonDeserializingFactory);
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentNullException(Extension.ArgumentNameTypeName);
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            if (string.IsNullOrWhiteSpace(path))
+            finally
             {
-                throw new ArgumentNullException(Extension.ArgumentNamePath);
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{nameof(Extension)} constructor finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
-
-            this.SchemaIdentifier = schemaIdentifier;
-            this.TypeName = typeName;
-            this.Path = path;
-            this.Controller = controller ?? throw new ArgumentNullException(Extension.ArgumentNameController);
-            this.JsonDeserializingFactory = jsonDeserializingFactory ?? throw new ArgumentNullException(Extension.ArgumentNameJsonDeserializingFactory);
         }
 
         public Type Controller
@@ -76,17 +104,40 @@ namespace Microsoft.SCIM
 
         public virtual bool Supports(HttpRequestMessage request)
         {
-            if (request == null)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{nameof(Extension)}.{nameof(Supports)} started",
+                    $"request: {(request?.RequestUri?.AbsoluteUri ?? "null")}"));
+            try
             {
-                throw new ArgumentNullException(nameof(request));
+                if (request == null)
+                {
+                    throw new ArgumentNullException(nameof(request));
+                }
+
+                bool result =
+                    request.RequestUri?.AbsolutePath?.EndsWith(
+                           this.Path,
+                           StringComparison.OrdinalIgnoreCase) == true;
+
+                return result;
             }
-
-            bool result =
-                request.RequestUri?.AbsolutePath?.EndsWith(
-                       this.Path,
-                       StringComparison.OrdinalIgnoreCase) == true;
-
-            return result;
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{nameof(Extension)}.{nameof(Supports)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
     }
 }

@@ -3,6 +3,7 @@
 namespace Microsoft.SCIM
 {
     using System;
+    using System.Diagnostics;
 
     public sealed class RootController : ControllerTemplate<Resource>
     {
@@ -13,13 +14,45 @@ namespace Microsoft.SCIM
 
         protected override IProviderAdapter<Resource> AdaptProvider(IProvider provider)
         {
-            if (null == provider)
+            // -------------------------------------------------------------------
+            // Logging: emit entry and exit notifications including duration
+            // -------------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            bool exceptionOccurred = false;
+
+            if (this.TryGetMonitor(out IMonitor monitor))
             {
-                throw new ArgumentNullException(nameof(provider));
+                var entryNotification = InformationNotificationFactory.Instance.CreateNotification(
+                    $"Starting {nameof(RootController)}.{nameof(AdaptProvider)} execution. Parameter 'provider' is {(provider == null ? "null" : provider.ToString())}.");
+                monitor.Inform(entryNotification);
             }
 
-            IProviderAdapter<Resource> result = new RootProviderAdapter(provider);
-            return result;
+            try
+            {
+                if (null == provider)
+                {
+                    throw new ArgumentNullException(nameof(provider));
+                }
+
+                IProviderAdapter<Resource> result = new RootProviderAdapter(provider);
+                return result;
+            }
+            catch
+            {
+                exceptionOccurred = true;
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+
+                if (this.TryGetMonitor(out IMonitor monitor))
+                {
+                    var exitNotification = InformationNotificationFactory.Instance.CreateNotification(
+                        $"Finished {nameof(RootController)}.{nameof(AdaptProvider)} execution. Duration: {stopwatch.Elapsed}. ExceptionOccurred: {exceptionOccurred}.");
+                    monitor.Inform(exitNotification);
+                }
+            }
         }
     }
 }

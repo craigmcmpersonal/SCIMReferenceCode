@@ -10,6 +10,7 @@ namespace Microsoft.SCIM
     using System.Threading.Tasks;
     using System.Web.Http;
     using Newtonsoft.Json;
+    using System.Diagnostics;
 
     public sealed class SampleProvider : ProviderBase, ISampleProvider
     {
@@ -62,83 +63,106 @@ namespace Microsoft.SCIM
 
         public SampleProvider()
         {
-            this.sampleElectronicMailAddressHome =
-                new ElectronicMailAddress
-                {
-                    ItemType = ElectronicMailAddress.Home,
-                    Value = SampleProvider.ElectronicMailAddressHome
-                };
-
-            this.sampleElectronicMailAddressWork =
-                new ElectronicMailAddress
-                {
-                    ItemType = ElectronicMailAddressWork,
-                    Primary = true,
-                    Value = SampleProvider.ElectronicMailAddressWork
-                };
-
-            this.sampleElectronicMailAddresses =
-                new ElectronicMailAddress[]
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(SampleProvider)} constructor."));
+            Exception __exception = null;
+            try
+            {
+                this.sampleElectronicMailAddressHome =
+                    new ElectronicMailAddress
                     {
-                        this.sampleElectronicMailAddressHome,
-                        this.sampleElectronicMailAddressWork
+                        ItemType = ElectronicMailAddress.Home,
+                        Value = SampleProvider.ElectronicMailAddressHome
                     };
 
-            this.sampleManager =
-                new Manager()
+                this.sampleElectronicMailAddressWork =
+                    new ElectronicMailAddress
+                    {
+                        ItemType = ElectronicMailAddressWork,
+                        Primary = true,
+                        Value = SampleProvider.ElectronicMailAddressWork
+                    };
+
+                this.sampleElectronicMailAddresses =
+                    new ElectronicMailAddress[]
+                        {
+                            this.sampleElectronicMailAddressHome,
+                            this.sampleElectronicMailAddressWork
+                        };
+
+                this.sampleManager =
+                    new Manager()
+                    {
+                        Value = SampleProvider.ManagerIdentifier,
+                    };
+
+                this.sampleName =
+                    new Name()
+                    {
+                        FamilyName = SampleProvider.NameFamily,
+                        Formatted = SampleProvider.NameFormatted,
+                        GivenName = SampleProvider.NameGiven,
+                        HonorificPrefix = SampleProvider.NameHonorificPrefix,
+                        HonorificSuffix = SampleProvider.NameHonorificSuffix
+                    };
+
+                this.sampleOperationValue =
+                    new OperationValue()
+                    {
+                        Value = SampleProvider.IdentifierUser
+                    };
+
+                this.sampleOperation = this.ConstructOperation();
+
+                this.samplePatch = this.ConstructPatch();
+
+                this.sampleUser =
+                    new Core2EnterpriseUser()
+                    {
+                        Active = true,
+                        ElectronicMailAddresses = this.sampleElectronicMailAddresses,
+                        ExternalIdentifier = SampleProvider.IdentifierExternal,
+                        Identifier = SampleProvider.IdentifierUser,
+                        Name = this.sampleName,
+                        UserName = SampleProvider.NameUser
+                    };
+
+                ExtensionAttributeEnterpriseUser2 enterpriseExtensionAttributeEnterpriseUser2 =
+                    new ExtensionAttributeEnterpriseUser2()
+                    {
+                        CostCenter = SampleProvider.ExtensionAttributeEnterpriseUserCostCenter,
+                        Department = SampleProvider.ExtensionAttributeEnterpriseUserDepartment,
+                        Division = SampleProvider.ExtensionAttributeEnterpriseUserDivision,
+                        EmployeeNumber = SampleProvider.ExtensionAttributeEnterpriseUserEmployeeNumber,
+                        Manager = this.sampleManager,
+                        Organization = SampleProvider.ExtensionAttributeEnterpriseUserOrganization
+                    };
+
+                this.SampleUser.EnterpriseExtension = enterpriseExtensionAttributeEnterpriseUser2;
+
+                this.sampleGroup =
+                    new Core2Group()
+                    {
+                        DisplayName = SampleProvider.GroupName,
+                    };
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(SampleProvider)} constructor in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
                 {
-                    Value = SampleProvider.ManagerIdentifier,
-                };
-
-            this.sampleName =
-                new Name()
-                {
-                    FamilyName = SampleProvider.NameFamily,
-                    Formatted = SampleProvider.NameFormatted,
-                    GivenName = SampleProvider.NameGiven,
-                    HonorificPrefix = SampleProvider.NameHonorificPrefix,
-                    HonorificSuffix = SampleProvider.NameHonorificSuffix
-                };
-
-            this.sampleOperationValue =
-                new OperationValue()
-                {
-                    Value = SampleProvider.IdentifierUser
-                };
-
-            this.sampleOperation = this.ConstructOperation();
-
-            this.samplePatch = this.ConstructPatch();
-
-            this.sampleUser =
-                new Core2EnterpriseUser()
-                {
-                    Active = true,
-                    ElectronicMailAddresses = this.sampleElectronicMailAddresses,
-                    ExternalIdentifier = SampleProvider.IdentifierExternal,
-                    Identifier = SampleProvider.IdentifierUser,
-                    Name = this.sampleName,
-                    UserName = SampleProvider.NameUser
-                };
-
-            ExtensionAttributeEnterpriseUser2 enterpriseExtensionAttributeEnterpriseUser2 =
-                new ExtensionAttributeEnterpriseUser2()
-                {
-                    CostCenter = SampleProvider.ExtensionAttributeEnterpriseUserCostCenter,
-                    Department = SampleProvider.ExtensionAttributeEnterpriseUserDepartment,
-                    Division = SampleProvider.ExtensionAttributeEnterpriseUserDivision,
-                    EmployeeNumber = SampleProvider.ExtensionAttributeEnterpriseUserEmployeeNumber,
-                    Manager = this.sampleManager,
-                    Organization = SampleProvider.ExtensionAttributeEnterpriseUserOrganization
-                };
-
-            this.SampleUser.EnterpriseExtension = enterpriseExtensionAttributeEnterpriseUser2;
-
-            this.sampleGroup =
-                new Core2Group()
-                {
-                    DisplayName = SampleProvider.GroupName,
-                };
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         public Core2Group SampleGroup
@@ -175,461 +199,783 @@ namespace Microsoft.SCIM
 
         public override Task<Resource> CreateAsync(Resource resource, string correlationIdentifier)
         {
-            if (null == resource)
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(CreateAsync)} with parameters resource.Identifier={resource?.Identifier}, correlationIdentifier={correlationIdentifier}."));
+            Exception __exception = null;
+            try
             {
-                throw new ArgumentNullException(nameof(resource));
+                if (null == resource)
+                {
+                    throw new ArgumentNullException(nameof(resource));
+                }
+
+                resource.Identifier = SampleProvider.IdentifierUser;
+
+                Task<Resource> result = Task.FromResult(resource);
+                return result;
             }
-
-            resource.Identifier = SampleProvider.IdentifierUser;
-
-            Task<Resource> result = Task.FromResult(resource);
-            return result;
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(CreateAsync)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         private PatchOperation2Combined ConstructOperation()
         {
-            IPath path = Path.Create(AttributeNames.Members);
-            PatchOperation2Combined result =
-                new PatchOperation2Combined()
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(ConstructOperation)}."));
+            Exception __exception = null;
+            try
+            {
+                IPath path = Path.Create(AttributeNames.Members);
+                PatchOperation2Combined result =
+                    new PatchOperation2Combined()
+                    {
+                        Name = OperationName.Add,
+                        Path = path
+                    };
+                result.Value = JsonConvert.SerializeObject(this.sampleOperationValue);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(ConstructOperation)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
                 {
-                    Name = OperationName.Add,
-                    Path = path
-                };
-            result.Value = JsonConvert.SerializeObject(this.sampleOperationValue);
-            return result;
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         private PatchRequest2 ConstructPatch()
         {
-            PatchRequest2 result = new PatchRequest2();
-            result.AddOperation(this.sampleOperation);
-            return result;
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(ConstructPatch)}."));
+            Exception __exception = null;
+            try
+            {
+                PatchRequest2 result = new PatchRequest2();
+                result.AddOperation(this.sampleOperation);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(ConstructPatch)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         public override Task DeleteAsync(IResourceIdentifier resourceIdentifier, string correlationIdentifier)
         {
-            if (null == resourceIdentifier)
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(DeleteAsync)} with parameters resourceIdentifier.Identifier={resourceIdentifier?.Identifier}, correlationIdentifier={correlationIdentifier}."));
+            Exception __exception = null;
+            try
             {
-                throw new ArgumentNullException(nameof(resourceIdentifier));
-            }
+                if (null == resourceIdentifier)
+                {
+                    throw new ArgumentNullException(nameof(resourceIdentifier));
+                }
 
-            Task result = Task.WhenAll();
-            return result;
+                Task result = Task.WhenAll();
+                return result;
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(DeleteAsync)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         private static bool HasMember(IResourceIdentifier containerIdentifier, string memberAttributePath, string memberIdentifier)
         {
-            if (null == containerIdentifier)
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(HasMember)} with parameters containerIdentifier.Identifier={containerIdentifier?.Identifier}, memberAttributePath={memberAttributePath}, memberIdentifier={memberIdentifier}."));
+            Exception __exception = null;
+            try
             {
-                throw new ArgumentNullException(nameof(containerIdentifier));
-            }
+                if (null == containerIdentifier)
+                {
+                    throw new ArgumentNullException(nameof(containerIdentifier));
+                }
 
-            if (string.IsNullOrWhiteSpace(memberAttributePath))
+                if (string.IsNullOrWhiteSpace(memberAttributePath))
+                {
+                    throw new ArgumentNullException(nameof(memberAttributePath));
+                }
+
+                if (string.IsNullOrWhiteSpace(memberIdentifier))
+                {
+                    throw new ArgumentNullException(nameof(memberIdentifier));
+                }
+
+                if (string.IsNullOrWhiteSpace(containerIdentifier.Identifier))
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidIdentifier);
+                }
+
+                if (!string.Equals(memberAttributePath, AttributeNames.Members, StringComparison.Ordinal))
+                {
+                    string exceptionMessage =
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterAttributePathNotSupportedTemplate,
+                            memberAttributePath);
+                    throw new NotSupportedException(exceptionMessage);
+                }
+
+                if (!string.Equals(SchemaIdentifiers.Core2Group, containerIdentifier.SchemaIdentifier, StringComparison.Ordinal))
+                {
+                    throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterNotSupported);
+                }
+
+                bool result =
+                        string.Equals(SampleProvider.IdentifierGroup, containerIdentifier.Identifier, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(SampleProvider.IdentifierUser, memberIdentifier, StringComparison.OrdinalIgnoreCase);
+
+                return result;
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentNullException(nameof(memberAttributePath));
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
             }
-
-            if (string.IsNullOrWhiteSpace(memberIdentifier))
+            finally
             {
-                throw new ArgumentNullException(nameof(memberIdentifier));
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(HasMember)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
             }
-
-            if (string.IsNullOrWhiteSpace(containerIdentifier.Identifier))
-            {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidIdentifier);
-            }
-
-            if (!string.Equals(memberAttributePath, AttributeNames.Members, StringComparison.Ordinal))
-            {
-                string exceptionMessage =
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterAttributePathNotSupportedTemplate,
-                        memberAttributePath);
-                throw new NotSupportedException(exceptionMessage);
-            }
-
-            if (!string.Equals(SchemaIdentifiers.Core2Group, containerIdentifier.SchemaIdentifier, StringComparison.Ordinal))
-            {
-                throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterNotSupported);
-            }
-
-            bool result =
-                    string.Equals(SampleProvider.IdentifierGroup, containerIdentifier.Identifier, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(SampleProvider.IdentifierUser, memberIdentifier, StringComparison.OrdinalIgnoreCase);
-
-            return result;
         }
 
         public override async Task<QueryResponseBase> PaginateQueryAsync(IRequest<IQueryParameters> request)
         {
-            if (null == request)
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(PaginateQueryAsync)}."));
+            Exception __exception = null;
+            try
             {
-                throw new ArgumentNullException(nameof(request));
-            }
+                if (null == request)
+                {
+                    throw new ArgumentNullException(nameof(request));
+                }
 
-            if (null == request.Payload)
+                if (null == request.Payload)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                if (string.IsNullOrWhiteSpace(request.CorrelationIdentifier))
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                IReadOnlyCollection<Resource> resources = await this.QueryAsync(request).ConfigureAwait(false);
+                QueryResponseBase result = new QueryResponse(resources);
+                if (null == request.Payload.PaginationParameters)
+                {
+                    result.TotalResults =
+                        result.ItemsPerPage =
+                            resources.Count;
+                }
+
+                return result;
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
             }
-
-            if (string.IsNullOrWhiteSpace(request.CorrelationIdentifier))
+            finally
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(PaginateQueryAsync)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
             }
-
-            IReadOnlyCollection<Resource> resources = await this.QueryAsync(request).ConfigureAwait(false);
-            QueryResponseBase result = new QueryResponse(resources);
-            if (null == request.Payload.PaginationParameters)
-            {
-                result.TotalResults =
-                    result.ItemsPerPage =
-                        resources.Count;
-            }
-
-            return result;
         }
 
         private Resource[] Query(IQueryParameters parameters)
         {
-            if (null == parameters)
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(Query)}."));
+            Exception __exception = null;
+            try
             {
-                throw new ArgumentNullException(nameof(parameters));
-            }
+                if (null == parameters)
+                {
+                    throw new ArgumentNullException(nameof(parameters));
+                }
 
-            if (parameters.AlternateFilters.Count != 1)
-            {
-                throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterCount);
-            }
+                if (parameters.AlternateFilters.Count != 1)
+                {
+                    throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterCount);
+                }
 
-            if (parameters.PaginationParameters != null)
-            {
-                string exceptionMessage =
-                        string.Format(
-                            CultureInfo.InvariantCulture,
-                            SystemForCrossDomainIdentityManagementServiceResources.ExceptionPaginationIsNotSupportedTemplate,
-                            parameters.SchemaIdentifier);
-                throw new NotSupportedException(exceptionMessage);
-            }
+                if (parameters.PaginationParameters != null)
+                {
+                    string exceptionMessage =
+                            string.Format(
+                                CultureInfo.InvariantCulture,
+                                SystemForCrossDomainIdentityManagementServiceResources.ExceptionPaginationIsNotSupportedTemplate,
+                                parameters.SchemaIdentifier);
+                    throw new NotSupportedException(exceptionMessage);
+                }
 
-            IFilter filter = parameters.AlternateFilters.Single();
-            if (filter.AdditionalFilter != null)
-            {
-                Resource[] result = SampleProvider.QueryMember(parameters, filter);
-                return result;
+                IFilter filter = parameters.AlternateFilters.Single();
+                if (filter.AdditionalFilter != null)
+                {
+                    Resource[] result = SampleProvider.QueryMember(parameters, filter);
+                    return result;
+                }
+                else if (string.Equals(parameters.SchemaIdentifier, SchemaIdentifiers.Core2EnterpriseUser, StringComparison.OrdinalIgnoreCase))
+                {
+                    Resource[] result = this.QueryUsers(parameters, filter);
+                    return result;
+                }
+                else if (string.Equals(parameters.SchemaIdentifier, SchemaIdentifiers.Core2Group, StringComparison.OrdinalIgnoreCase))
+                {
+                    Resource[] result = this.QueryGroups(parameters, filter);
+                    return result;
+                }
+                else
+                {
+                    string exceptionMessage =
+                            string.Format(
+                                CultureInfo.InvariantCulture,
+                                SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterAttributePathNotSupportedTemplate,
+                                filter.AttributePath);
+                    throw new NotSupportedException(exceptionMessage);
+                }
             }
-            else if (string.Equals(parameters.SchemaIdentifier, SchemaIdentifiers.Core2EnterpriseUser, StringComparison.OrdinalIgnoreCase))
+            catch (Exception ex)
             {
-                Resource[] result = this.QueryUsers(parameters, filter);
-                return result;
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
             }
-            else if (string.Equals(parameters.SchemaIdentifier, SchemaIdentifiers.Core2Group, StringComparison.OrdinalIgnoreCase))
+            finally
             {
-                Resource[] result = this.QueryGroups(parameters, filter);
-                return result;
-            }
-            else
-            {
-                string exceptionMessage =
-                        string.Format(
-                            CultureInfo.InvariantCulture,
-                            SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterAttributePathNotSupportedTemplate,
-                            filter.AttributePath);
-                throw new NotSupportedException(exceptionMessage);
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(Query)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
             }
         }
 
         public override Task<Resource[]> QueryAsync(IQueryParameters parameters, string correlationIdentifier)
         {
-            Resource[] resources = this.Query(parameters);
-            Task<Resource[]> result = Task.FromResult(resources);
-            return result;
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(QueryAsync)} (overload) with parameters correlationIdentifier={correlationIdentifier}."));
+            Exception __exception = null;
+            try
+            {
+                Resource[] resources = this.Query(parameters);
+                Task<Resource[]> result = Task.FromResult(resources);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(QueryAsync)} (overload) in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         private Resource[] QueryGroups(IQueryParameters parameters, IFilter filter)
         {
-            if (null == parameters)
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(QueryGroups)}."));
+            Exception __exception = null;
+            try
             {
-                throw new ArgumentNullException(nameof(parameters));
-            }
+                if (null == parameters)
+                {
+                    throw new ArgumentNullException(nameof(parameters));
+                }
 
-            if (null == filter)
-            {
-                throw new ArgumentNullException(nameof(filter));
-            }
+                if (null == filter)
+                {
+                    throw new ArgumentNullException(nameof(filter));
+                }
 
-            if
-            (
-                    null == parameters.ExcludedAttributePaths
-                || !parameters.ExcludedAttributePaths.Any()
-                || parameters.ExcludedAttributePaths.Count != 1
-                || !parameters.ExcludedAttributePaths.Single().Equals(AttributeNames.Members, StringComparison.Ordinal)
-            )
-            {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
-            }
+                if
+                (
+                        null == parameters.ExcludedAttributePaths
+                    || !parameters.ExcludedAttributePaths.Any()
+                    || parameters.ExcludedAttributePaths.Count != 1
+                    || !parameters.ExcludedAttributePaths.Single().Equals(AttributeNames.Members, StringComparison.Ordinal)
+                )
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
+                }
 
-            if (
-                       !string.Equals(filter.AttributePath, AttributeNames.ExternalIdentifier, StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(filter.AttributePath, AttributeNames.DisplayName, StringComparison.OrdinalIgnoreCase)
-               )
-            {
-                string exceptionMessage =
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterAttributePathNotSupportedTemplate,
-                        filter.AttributePath);
-                throw new NotSupportedException(exceptionMessage);
-            }
+                if (
+                           !string.Equals(filter.AttributePath, AttributeNames.ExternalIdentifier, StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(filter.AttributePath, AttributeNames.DisplayName, StringComparison.OrdinalIgnoreCase)
+                   )
+                {
+                    string exceptionMessage =
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterAttributePathNotSupportedTemplate,
+                            filter.AttributePath);
+                    throw new NotSupportedException(exceptionMessage);
+                }
 
-            if (filter.FilterOperator != ComparisonOperator.Equals)
-            {
-                string exceptionMessage =
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterOperatorNotSupportedTemplate,
-                        filter.FilterOperator);
-                throw new NotSupportedException(exceptionMessage);
-            }
+                if (filter.FilterOperator != ComparisonOperator.Equals)
+                {
+                    string exceptionMessage =
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterOperatorNotSupportedTemplate,
+                            filter.FilterOperator);
+                    throw new NotSupportedException(exceptionMessage);
+                }
 
-            Resource[] results;
-            if (!string.Equals(filter.ComparisonValue, SampleProvider.GroupName, StringComparison.OrdinalIgnoreCase))
-            {
-                results = Enumerable.Empty<Resource>().ToArray();
-            }
-            else
-            {
-                results = this.sampleGroup.ToCollection().ToArray();
-            }
+                Resource[] results;
+                if (!string.Equals(filter.ComparisonValue, SampleProvider.GroupName, StringComparison.OrdinalIgnoreCase))
+                {
+                    results = Enumerable.Empty<Resource>().ToArray();
+                }
+                else
+                {
+                    results = this.sampleGroup.ToCollection().ToArray();
+                }
 
-            return results;
+                return results;
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(QueryGroups)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         private static Resource[] QueryMember(IQueryParameters parameters, IFilter filter)
         {
-            if (null == parameters)
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(QueryMember)}."));
+            Exception __exception = null;
+            try
             {
-                throw new ArgumentNullException(nameof(parameters));
-            }
-
-            if (null == filter)
-            {
-                throw new ArgumentNullException(nameof(filter));
-            }
-
-            if (null == filter.AdditionalFilter)
-            {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
-            }
-
-            Resource[] results = null;
-
-            if (parameters.ExcludedAttributePaths != null && parameters.ExcludedAttributePaths.Any())
-            {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
-            }
-
-            if (!string.Equals(parameters.SchemaIdentifier, SchemaIdentifiers.Core2Group, StringComparison.Ordinal))
-            {
-                throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
-            }
-
-            if (null == parameters.RequestedAttributePaths || !parameters.RequestedAttributePaths.Any())
-            {
-                throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
-            }
-
-            if (filter.AdditionalFilter.AdditionalFilter != null)
-            {
-                throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
-            }
-
-            string selectedAttribute = parameters.RequestedAttributePaths.SingleOrDefault();
-            if (string.IsNullOrWhiteSpace(selectedAttribute))
-            {
-                throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
-            }
-
-            if (!string.Equals(selectedAttribute, AttributeNames.Identifier, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
-            }
-
-            IReadOnlyCollection<IFilter> filters =
-                new IFilter[]
-                        {
-                            filter,
-                            filter.AdditionalFilter
-                        };
-
-            IFilter filterIdentifier =
-                filters
-                .SingleOrDefault(
-                    (IFilter item) =>
-                        item.AttributePath.Equals(AttributeNames.Identifier, StringComparison.OrdinalIgnoreCase));
-            if (null == filterIdentifier)
-            {
-                throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
-            }
-
-            IFilter filterMembers =
-                filters
-                .SingleOrDefault(
-                    (IFilter item) =>
-                        item.AttributePath.Equals(AttributeNames.Members, StringComparison.OrdinalIgnoreCase));
-            if (null == filterMembers)
-            {
-                throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
-            }
-
-            IResourceIdentifier containerIdentifier =
-                new ResourceIdentifier()
+                if (null == parameters)
                 {
-                    SchemaIdentifier = parameters.SchemaIdentifier,
-                    Identifier = filterIdentifier.ComparisonValue
-                };
+                    throw new ArgumentNullException(nameof(parameters));
+                }
 
-            if (!SampleProvider.HasMember(containerIdentifier, filterMembers.AttributePath, filterMembers.ComparisonValue))
-            {
-                results = Array.Empty<Resource>();
-            }
-            else
-            {
-                Resource container =
-                    new Core2Group()
+                if (null == filter)
+                {
+                    throw new ArgumentNullException(nameof(filter));
+                }
+
+                if (null == filter.AdditionalFilter)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
+                }
+
+                Resource[] results = null;
+
+                if (parameters.ExcludedAttributePaths != null && parameters.ExcludedAttributePaths.Any())
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
+                }
+
+                if (!string.Equals(parameters.SchemaIdentifier, SchemaIdentifiers.Core2Group, StringComparison.Ordinal))
+                {
+                    throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
+                }
+
+                if (null == parameters.RequestedAttributePaths || !parameters.RequestedAttributePaths.Any())
+                {
+                    throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
+                }
+
+                if (filter.AdditionalFilter.AdditionalFilter != null)
+                {
+                    throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
+                }
+
+                string selectedAttribute = parameters.RequestedAttributePaths.SingleOrDefault();
+                if (string.IsNullOrWhiteSpace(selectedAttribute))
+                {
+                    throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
+                }
+
+                if (!string.Equals(selectedAttribute, AttributeNames.Identifier, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
+                }
+
+                IReadOnlyCollection<IFilter> filters =
+                    new IFilter[]
+                            {
+                                filter,
+                                filter.AdditionalFilter
+                            };
+
+                IFilter filterIdentifier =
+                    filters
+                    .SingleOrDefault(
+                        (IFilter item) =>
+                            item.AttributePath.Equals(AttributeNames.Identifier, StringComparison.OrdinalIgnoreCase));
+                if (null == filterIdentifier)
+                {
+                    throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
+                }
+
+                IFilter filterMembers =
+                    filters
+                    .SingleOrDefault(
+                        (IFilter item) =>
+                            item.AttributePath.Equals(AttributeNames.Members, StringComparison.OrdinalIgnoreCase));
+                if (null == filterMembers)
+                {
+                    throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
+                }
+
+                IResourceIdentifier containerIdentifier =
+                    new ResourceIdentifier()
                     {
-                        Identifier = containerIdentifier.Identifier
+                        SchemaIdentifier = parameters.SchemaIdentifier,
+                        Identifier = filterIdentifier.ComparisonValue
                     };
-                results = container.ToCollection().ToArray();
-            }
 
-            return results;
+                if (!SampleProvider.HasMember(containerIdentifier, filterMembers.AttributePath, filterMembers.ComparisonValue))
+                {
+                    results = Array.Empty<Resource>();
+                }
+                else
+                {
+                    Resource container =
+                        new Core2Group()
+                        {
+                            Identifier = containerIdentifier.Identifier
+                        };
+                    results = container.ToCollection().ToArray();
+                }
+
+                return results;
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(QueryMember)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         private Resource[] QueryUsers(IQueryParameters parameters, IFilter filter)
         {
-            if (null == parameters)
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(QueryUsers)}."));
+            Exception __exception = null;
+            try
             {
-                throw new ArgumentNullException(nameof(parameters));
-            }
+                if (null == parameters)
+                {
+                    throw new ArgumentNullException(nameof(parameters));
+                }
 
-            if (null == filter)
-            {
-                throw new ArgumentNullException(nameof(filter));
-            }
+                if (null == filter)
+                {
+                    throw new ArgumentNullException(nameof(filter));
+                }
 
-            if (parameters.ExcludedAttributePaths != null && parameters.ExcludedAttributePaths.Any())
-            {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
-            }
+                if (parameters.ExcludedAttributePaths != null && parameters.ExcludedAttributePaths.Any())
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionQueryNotSupported);
+                }
 
-            if
-            (
-                    !string.Equals(filter.AttributePath, AttributeNames.ExternalIdentifier, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(filter.AttributePath, AttributeNames.UserName, StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                string exceptionMessage =
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterAttributePathNotSupportedTemplate,
-                        filter.AttributePath);
-                throw new NotSupportedException(exceptionMessage);
-            }
+                if
+                (
+                        !string.Equals(filter.AttributePath, AttributeNames.ExternalIdentifier, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(filter.AttributePath, AttributeNames.UserName, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    string exceptionMessage =
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterAttributePathNotSupportedTemplate,
+                            filter.AttributePath);
+                    throw new NotSupportedException(exceptionMessage);
+                }
 
-            if (filter.FilterOperator != ComparisonOperator.Equals)
-            {
-                string exceptionMessage =
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterOperatorNotSupportedTemplate,
-                        filter.FilterOperator);
-                throw new NotSupportedException(exceptionMessage);
-            }
+                if (filter.FilterOperator != ComparisonOperator.Equals)
+                {
+                    string exceptionMessage =
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterOperatorNotSupportedTemplate,
+                            filter.FilterOperator);
+                    throw new NotSupportedException(exceptionMessage);
+                }
 
-            Resource[] results;
-            if
-            (
-                   !string.Equals(filter.ComparisonValue, SampleProvider.IdentifierExternal, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(filter.ComparisonValue, this.SampleUser.UserName, StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                results = Enumerable.Empty<Resource>().ToArray();
-            }
-            else
-            {
-                results = this.SampleUser.ToCollection().ToArray();
-            }
+                Resource[] results;
+                if
+                (
+                       !string.Equals(filter.ComparisonValue, SampleProvider.IdentifierExternal, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(filter.ComparisonValue, this.SampleUser.UserName, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    results = Enumerable.Empty<Resource>().ToArray();
+                }
+                else
+                {
+                    results = this.SampleUser.ToCollection().ToArray();
+                }
 
-            return results;
+                return results;
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(QueryUsers)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         public override Task<Resource> ReplaceAsync(Resource resource, string correlationIdentifier)
         {
-            if (null == resource)
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(ReplaceAsync)} with parameters resource.Identifier={resource?.Identifier}, correlationIdentifier={correlationIdentifier}."));
+            Exception __exception = null;
+            try
             {
-                throw new ArgumentNullException(nameof(resource));
-            }
+                if (null == resource)
+                {
+                    throw new ArgumentNullException(nameof(resource));
+                }
 
-            if (null == resource.Identifier)
+                if (null == resource.Identifier)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidResource);
+                }
+
+                if
+                (
+                        resource.Is(SchemaIdentifiers.Core2EnterpriseUser)
+                    && string.Equals(resource.Identifier, SampleProvider.IdentifierUser, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    Task<Resource> result = Task.FromResult(resource);
+                    return result;
+                }
+
+                throw new HttpResponseException(HttpStatusCode.NotFound);
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidResource);
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
             }
-
-            if
-            (
-                    resource.Is(SchemaIdentifiers.Core2EnterpriseUser)
-                && string.Equals(resource.Identifier, SampleProvider.IdentifierUser, StringComparison.OrdinalIgnoreCase)
-            )
+            finally
             {
-                Task<Resource> result = Task.FromResult(resource);
-                return result;
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(ReplaceAsync)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
             }
-
-            throw new HttpResponseException(HttpStatusCode.NotFound);
         }
 
         public override Task<Resource> RetrieveAsync(IResourceRetrievalParameters parameters, string correlationIdentifier)
         {
-            if (null == parameters)
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(RetrieveAsync)} with parameters correlationIdentifier={correlationIdentifier}."));
+            Exception __exception = null;
+            try
             {
-                throw new ArgumentNullException(nameof(parameters));
-            }
+                if (null == parameters)
+                {
+                    throw new ArgumentNullException(nameof(parameters));
+                }
 
-            if (null == parameters.ResourceIdentifier)
+                if (null == parameters.ResourceIdentifier)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidParameters);
+                }
+
+                Resource resource = null;
+                if
+                (
+                        string.Equals(
+                            parameters.ResourceIdentifier.SchemaIdentifier,
+                            SchemaIdentifiers.Core2EnterpriseUser,
+                            StringComparison.Ordinal)
+                    && string.Equals(
+                            parameters.ResourceIdentifier.Identifier,
+                            SampleProvider.IdentifierUser,
+                            StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    resource = this.SampleUser;
+                }
+
+                Task<Resource> result = Task.FromResult(resource);
+                return result;
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidParameters);
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
             }
-
-            Resource resource = null;
-            if
-            (
-                    string.Equals(
-                        parameters.ResourceIdentifier.SchemaIdentifier,
-                        SchemaIdentifiers.Core2EnterpriseUser,
-                        StringComparison.Ordinal)
-                && string.Equals(
-                        parameters.ResourceIdentifier.Identifier,
-                        SampleProvider.IdentifierUser,
-                        StringComparison.OrdinalIgnoreCase)
-            )
+            finally
             {
-                resource = this.SampleUser;
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(RetrieveAsync)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
             }
-
-            Task<Resource> result = Task.FromResult(resource);
-            return result;
         }
 
         public override Task UpdateAsync(IPatch patch, string correlationIdentifier)
         {
-            if (null == patch)
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(UpdateAsync)} with parameters patch.ResourceIdentifier={patch?.ResourceIdentifier?.Identifier}, correlationIdentifier={correlationIdentifier}."));
+            Exception __exception = null;
+            try
             {
-                throw new ArgumentNullException(nameof(patch));
-            }
+                if (null == patch)
+                {
+                    throw new ArgumentNullException(nameof(patch));
+                }
 
-            Task result = Task.WhenAll();
-            return result;
+                Task result = Task.WhenAll();
+                return result;
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(UpdateAsync)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
     }
 }

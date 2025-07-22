@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -7,6 +7,7 @@ namespace Microsoft.SCIM
     using System;
     using System.Net;
     using System.Runtime.Serialization;
+    using System.Diagnostics; // For Stopwatch
 
     [DataContract]
     public sealed class ErrorResponse : Schematized
@@ -18,10 +19,31 @@ namespace Microsoft.SCIM
 
         private Response response;
 
+        // Static monitor instance so this class can log even when created manually (outside DI)
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
+
         public ErrorResponse()
         {
-            this.Initialize();
-            this.AddSchema(ProtocolSchemaIdentifiers.Version2Error);
+            // Emit entry/exit logs with duration measurement and exception capture
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(ErrorResponse)} constructor started", string.Empty));
+            try
+            {
+                this.Initialize();
+                this.AddSchema(ProtocolSchemaIdentifiers.Version2Error);
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(ErrorResponse)} constructor finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         [DataMember(Name = ProtocolAttributeNames.Detail)]

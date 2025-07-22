@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -8,6 +8,7 @@ namespace Microsoft.SCIM
     using Microsoft.AspNetCore.Mvc;
     using System;
     using System.Collections.Generic;
+    using System.Diagnostics;
     using System.Net;
     using System.Net.Http;
     using System.Threading.Tasks;
@@ -26,6 +27,19 @@ namespace Microsoft.SCIM
         public async Task<BulkResponse2> Post([FromBody] BulkRequest2 bulkRequest)
         {
             string correlationIdentifier = null;
+            // Start timing the operation for detailed exit logging
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+
+            // Emit entry log with parameter values
+            if (this.TryGetMonitor(out IMonitor entryMonitor))
+            {
+                string entryMessage =
+                    $"Entering BulkRequestController.Post. BulkRequest null?: {bulkRequest == null}. Operations count: {bulkRequest?.Operations?.Count}";
+                IInformationNotification entryNotification =
+                    InformationNotificationFactory.Instance.CreateNotification(entryMessage);
+                entryMonitor.Inform(entryNotification);
+            }
 
             try
             {
@@ -54,6 +68,7 @@ namespace Microsoft.SCIM
             }
             catch (ArgumentException argumentException)
             {
+                caughtException = argumentException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -68,6 +83,7 @@ namespace Microsoft.SCIM
             }
             catch (NotImplementedException notImplementedException)
             {
+                caughtException = notImplementedException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -81,6 +97,7 @@ namespace Microsoft.SCIM
             }
             catch (NotSupportedException notSupportedException)
             {
+                caughtException = notSupportedException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -95,6 +112,7 @@ namespace Microsoft.SCIM
             }
             catch (Exception exception)
             {
+                caughtException = exception;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -106,6 +124,20 @@ namespace Microsoft.SCIM
                 }
 
                 throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (this.TryGetMonitor(out IMonitor exitMonitor))
+                {
+                    string exitMessage = caughtException == null
+                        ? $"Completed BulkRequestController.Post successfully in {stopwatch.Elapsed.TotalMilliseconds} ms."
+                        : $"Completed BulkRequestController.Post with exception {caughtException.GetType().Name} in {stopwatch.Elapsed.TotalMilliseconds} ms.";
+
+                    IInformationNotification exitNotification =
+                        InformationNotificationFactory.Instance.CreateNotification(exitMessage);
+                    exitMonitor.Inform(exitNotification);
+                }
             }
         }
     }

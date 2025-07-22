@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -8,6 +8,7 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Linq;
     using System.Runtime.Serialization;
+    using System.Diagnostics; // For Stopwatch
 
     [DataContract]
     public abstract class QueryResponseBase : Schematized
@@ -15,31 +16,85 @@ namespace Microsoft.SCIM
         [DataMember(Name = ProtocolAttributeNames.Resources, Order = 3)]
         private Resource[] resources = null;
 
+        // Static monitor instance so this class can log even when created manually (outside DI)
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
+
         protected QueryResponseBase()
         {
-            this.AddSchema(ProtocolSchemaIdentifiers.Version2ListResponse);
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(QueryResponseBase)} constructor 1 started", string.Empty));
+            try
+            {
+                this.AddSchema(ProtocolSchemaIdentifiers.Version2ListResponse);
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(QueryResponseBase)} constructor 1 finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         protected QueryResponseBase(IReadOnlyCollection<Resource> resources)
             : this()
         {
-            if (null == resources)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(QueryResponseBase)} constructor 2 started", $"resources count: {resources?.Count}"));
+            try
             {
-                throw new ArgumentNullException(nameof(resources));
-            }
+                if (null == resources)
+                {
+                    throw new ArgumentNullException(nameof(resources));
+                }
 
-            this.resources = resources.ToArray();
+                this.resources = resources.ToArray();
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(QueryResponseBase)} constructor 2 finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         protected QueryResponseBase(IList<Resource> resources)
             : this()
         {
-            if (null == resources)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(QueryResponseBase)} constructor 3 started", $"resources count: {resources?.Count}"));
+            try
             {
-                throw new ArgumentNullException(nameof(resources));
-            }
+                if (null == resources)
+                {
+                    throw new ArgumentNullException(nameof(resources));
+                }
 
-            this.resources = resources.ToArray();
+                this.resources = resources.ToArray();
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(QueryResponseBase)} constructor 3 finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         [DataMember(Name = ProtocolAttributeNames.ItemsPerPage, Order = 1)]
@@ -88,37 +143,91 @@ namespace Microsoft.SCIM
         [DataMember(Name = ProtocolAttributeNames.Resources, Order = 3)]
         private TResource[] resources;
 
+        // Static monitor instance so this class can log even when created manually (outside DI)
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
+
         protected QueryResponseBase(string schemaIdentifier)
         {
-            if (string.IsNullOrWhiteSpace(schemaIdentifier))
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(QueryResponseBase<TResource>)} constructor 1 started", $"schemaIdentifier: {schemaIdentifier}"));
+            try
             {
-                throw new ArgumentNullException(nameof(schemaIdentifier));
-            }
+                if (string.IsNullOrWhiteSpace(schemaIdentifier))
+                {
+                    throw new ArgumentNullException(nameof(schemaIdentifier));
+                }
 
-            this.AddSchema(schemaIdentifier);
-            this.OnInitialization();
+                this.AddSchema(schemaIdentifier);
+                this.OnInitialization();
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(QueryResponseBase<TResource>)} constructor 1 finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         protected QueryResponseBase(string schemaIdentifier, IReadOnlyCollection<TResource> resources)
             : this(schemaIdentifier)
         {
-            if (null == resources)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(QueryResponseBase<TResource>)} constructor 2 started", $"resources count: {resources?.Count}"));
+            try
             {
-                throw new ArgumentNullException(nameof(resources));
-            }
+                if (null == resources)
+                {
+                    throw new ArgumentNullException(nameof(resources));
+                }
 
-            this.resources = resources.ToArray();
+                this.resources = resources.ToArray();
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(QueryResponseBase<TResource>)} constructor 2 finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         protected QueryResponseBase(string schemaIdentifier, IList<TResource> resources)
             : this(schemaIdentifier)
         {
-            if (null == resources)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(QueryResponseBase<TResource>)} constructor 3 started", $"resources count: {resources?.Count}"));
+            try
             {
-                throw new ArgumentNullException(nameof(resources));
-            }
+                if (null == resources)
+                {
+                    throw new ArgumentNullException(nameof(resources));
+                }
 
-            this.resources = resources.ToArray();
+                this.resources = resources.ToArray();
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(QueryResponseBase<TResource>)} constructor 3 finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         [DataMember(Name = ProtocolAttributeNames.ItemsPerPage, Order = 1)]
@@ -162,11 +271,13 @@ namespace Microsoft.SCIM
         [OnDeserializing]
         private void OnDeserializing(StreamingContext context)
         {
+            // Method has a single statement; per instructions we do not modify it for logging.
             this.OnInitialization();
         }
 
         private void OnInitialization()
         {
+            // Method has a single statement; per instructions we do not modify it for logging.
             this.resources = Array.Empty<TResource>();
         }
     }

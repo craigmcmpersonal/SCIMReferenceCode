@@ -6,6 +6,7 @@ namespace Microsoft.SCIM.WebHostSample.Provider
     using System.Collections.Generic;
     using System.Linq;
     using System.Linq.Expressions;
+    using System.Diagnostics;
     using Microsoft.SCIM;
 
     public class InMemoryStorage
@@ -13,10 +14,37 @@ namespace Microsoft.SCIM.WebHostSample.Provider
         internal readonly IDictionary<string, Core2Group> Groups;
         internal readonly IDictionary<string, Core2EnterpriseUser> Users;
 
+        // Static monitor instance to be reused by all members of this class.
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
+
         private InMemoryStorage()
         {
-            this.Groups = new Dictionary<string, Core2Group>();
-            this.Users = new Dictionary<string, Core2EnterpriseUser>();
+            Exception caughtException = null;
+            var stopwatch = Stopwatch.StartNew();
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{nameof(InMemoryStorage)} constructor started",
+                    string.Empty));
+
+            try
+            {
+                this.Groups = new Dictionary<string, Core2Group>();
+                this.Users = new Dictionary<string, Core2EnterpriseUser>();
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{nameof(InMemoryStorage)} constructor finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         private static readonly Lazy<InMemoryStorage> InstanceValue =
@@ -33,6 +61,9 @@ namespace Microsoft.SCIM.WebHostSample.Provider
     /// </summary>
     public static class PredicateBuilder
     {
+        // Static monitor instance for logging within PredicateBuilder.
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
+
         /// <summary>
         /// Creates a predicate that evaluates to true.
         /// </summary>
@@ -48,9 +79,33 @@ namespace Microsoft.SCIM.WebHostSample.Provider
         public static Expression<Func<T, bool>> Or<T>(this Expression<Func<T, bool>> expr1,
                                                             Expression<Func<T, bool>> expr2)
         {
-            var invokedExpr = Expression.Invoke(expr2, expr1.Parameters.Cast<Expression>());
-            return Expression.Lambda<Func<T, bool>>
-                  (Expression.OrElse(expr1.Body, invokedExpr), expr1.Parameters);
+            Exception caughtException = null;
+            var stopwatch = Stopwatch.StartNew();
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{nameof(PredicateBuilder)}.{nameof(Or)} started",
+                    $"expr1: {expr1}, expr2: {expr2}"));
+
+            try
+            {
+                var invokedExpr = Expression.Invoke(expr2, expr1.Parameters.Cast<Expression>());
+                return Expression.Lambda<Func<T, bool>>
+                      (Expression.OrElse(expr1.Body, invokedExpr), expr1.Parameters);
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{nameof(PredicateBuilder)}.{nameof(Or)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         /// <summary>
@@ -59,9 +114,33 @@ namespace Microsoft.SCIM.WebHostSample.Provider
         public static Expression<Func<T, bool>> And<T>(this Expression<Func<T, bool>> expr1,
                                                              Expression<Func<T, bool>> expr2)
         {
-            var invokedExpr = Expression.Invoke(expr2, expr1.Parameters.Cast<Expression>());
-            return Expression.Lambda<Func<T, bool>>
-                  (Expression.AndAlso(expr1.Body, invokedExpr), expr1.Parameters);
+            Exception caughtException = null;
+            var stopwatch = Stopwatch.StartNew();
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{nameof(PredicateBuilder)}.{nameof(And)} started",
+                    $"expr1: {expr1}, expr2: {expr2}"));
+
+            try
+            {
+                var invokedExpr = Expression.Invoke(expr2, expr1.Parameters.Cast<Expression>());
+                return Expression.Lambda<Func<T, bool>>
+                      (Expression.AndAlso(expr1.Body, invokedExpr), expr1.Parameters);
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{nameof(PredicateBuilder)}.{nameof(And)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
     }
 

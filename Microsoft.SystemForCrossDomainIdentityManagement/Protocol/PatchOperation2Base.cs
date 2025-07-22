@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -7,6 +7,7 @@ namespace Microsoft.SCIM
     using System;
     using System.Globalization;
     using System.Runtime.Serialization;
+    using System.Diagnostics; // For high-resolution timing
 
     [DataContract]
     public abstract class PatchOperation2Base : IPatchOperation2Base
@@ -20,19 +21,49 @@ namespace Microsoft.SCIM
         [DataMember(Name = ProtocolAttributeNames.Path, Order = 1)]
         private string pathExpression;
 
+        // Static monitor instance so this class can log even when created manually (outside DI)
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
+
         protected PatchOperation2Base()
         {
         }
 
         protected PatchOperation2Base(OperationName operationName, string pathExpression)
         {
-            if (string.IsNullOrWhiteSpace(pathExpression))
-            {
-                throw new ArgumentNullException(nameof(pathExpression));
-            }
+            // Begin logging for constructor execution
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                InformationNotificationFactory.Instance.CreateNotification(
+                    $"{nameof(PatchOperation2Base)} constructor started. Parameters: operationName={operationName}, pathExpression={pathExpression}",
+                    correlationIdentifier: null,
+                    identifier: null));
 
-            this.Name = operationName;
-            this.Path = Microsoft.SCIM.Path.Create(pathExpression);
+            try
+            {
+                if (string.IsNullOrWhiteSpace(pathExpression))
+                {
+                    throw new ArgumentNullException(nameof(pathExpression));
+                }
+
+                this.Name = operationName;
+                this.Path = Microsoft.SCIM.Path.Create(pathExpression);
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    InformationNotificationFactory.Instance.CreateNotification(
+                        $"{nameof(PatchOperation2Base)} constructor finished. Duration: {stopwatch.Elapsed}. Exception: {(caughtException == null ? "none" : caughtException.Message)}",
+                        correlationIdentifier: null,
+                        identifier: null));
+            }
         }
 
         public OperationName Name
@@ -90,13 +121,39 @@ namespace Microsoft.SCIM
 
         public override string ToString()
         {
-            string result =
-                string.Format(
-                    CultureInfo.InvariantCulture,
-                    PatchOperation2Base.Template,
-                    this.operationName,
-                    this.pathExpression);
-            return result;
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                InformationNotificationFactory.Instance.CreateNotification(
+                    $"{nameof(PatchOperation2Base)}.{nameof(ToString)} started.",
+                    correlationIdentifier: null,
+                    identifier: null));
+
+            try
+            {
+                string result =
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        PatchOperation2Base.Template,
+                        this.operationName,
+                        this.pathExpression);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    InformationNotificationFactory.Instance.CreateNotification(
+                        $"{nameof(PatchOperation2Base)}.{nameof(ToString)} finished. Duration: {stopwatch.Elapsed}. Exception: {(caughtException == null ? "none" : caughtException.Message)}",
+                        correlationIdentifier: null,
+                        identifier: null));
+            }
         }
     }
 }

@@ -1,10 +1,11 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
 namespace Microsoft.SCIM
 {
     using System;
+    using System.Diagnostics;
     using System.Globalization;
     using System.Linq;
     using System.Net;
@@ -16,6 +17,9 @@ namespace Microsoft.SCIM
         private HttpResponseClass responseClass;
         private HttpStatusCode statusCode;
         private string statusCodeValue;
+
+        // Static monitor instance so this class can log even when it is created manually (outside DI)
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
 
         private enum HttpResponseClass
         {
@@ -62,9 +66,26 @@ namespace Microsoft.SCIM
 
         public bool IsError()
         {
-            bool result = HttpResponseClass.ClientError == this.responseClass
-                            || HttpResponseClass.ServerError == this.responseClass;
-            return result;
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(Response)}.{nameof(IsError)} started", $"currentResponseClass: {this.responseClass}"));
+            try
+            {
+                bool result = HttpResponseClass.ClientError == this.responseClass
+                                || HttpResponseClass.ServerError == this.responseClass;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(Response)}.{nameof(IsError)} finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
     }
 }

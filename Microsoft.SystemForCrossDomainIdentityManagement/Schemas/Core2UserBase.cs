@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -8,6 +8,7 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.Runtime.Serialization;
+    using System.Diagnostics;
 
     [DataContract]
     public abstract class Core2UserBase : UserBase
@@ -16,13 +17,36 @@ namespace Microsoft.SCIM
 
         protected Core2UserBase()
         {
-            this.AddSchema(SchemaIdentifiers.Core2User);
-            this.Metadata =
-                new Core2Metadata()
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(Core2UserBase)} constructor."));
+            Exception __exception = null;
+            try
+            {
+                this.AddSchema(SchemaIdentifiers.Core2User);
+                this.Metadata =
+                    new Core2Metadata()
+                    {
+                        ResourceType = Types.User
+                    };
+                this.OnInitialization();
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(Core2UserBase)} constructor in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
                 {
-                    ResourceType = Types.User
-                };
-            this.OnInitialization();
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         [DataMember(Name = AttributeNames.Active)]
@@ -140,15 +164,38 @@ namespace Microsoft.SCIM
 
         public virtual void AddCustomAttribute(string key, object value)
         {
-            if
-            (
-                    key != null
-                && key.StartsWith(SchemaIdentifiers.PrefixExtension, StringComparison.OrdinalIgnoreCase)
-                && !key.StartsWith(SchemaIdentifiers.Core2EnterpriseUser, StringComparison.OrdinalIgnoreCase)
-                && value is Dictionary<string, object> nestedObject
-            )
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(AddCustomAttribute)} with parameters key={key}."));
+            Exception __exception = null;
+            try
             {
-                this.customExtension.Add(key, nestedObject);
+                if
+                (
+                        key != null
+                    && key.StartsWith(SchemaIdentifiers.PrefixExtension, StringComparison.OrdinalIgnoreCase)
+                    && !key.StartsWith(SchemaIdentifiers.Core2EnterpriseUser, StringComparison.OrdinalIgnoreCase)
+                    && value is Dictionary<string, object> nestedObject
+                )
+                {
+                    this.customExtension.Add(key, nestedObject);
+                }
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(AddCustomAttribute)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
             }
         }
 
@@ -165,14 +212,37 @@ namespace Microsoft.SCIM
 
         public override Dictionary<string, object> ToJson()
         {
-            Dictionary<string, object> result = base.ToJson();
-
-            foreach (KeyValuePair<string, IDictionary<string, object>> entry in this.CustomExtension)
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(ToJson)}."));
+            Exception __exception = null;
+            try
             {
-                result.Add(entry.Key, entry.Value);
-            }
+                Dictionary<string, object> result = base.ToJson();
 
-            return result;
+                foreach (KeyValuePair<string, IDictionary<string, object>> entry in this.CustomExtension)
+                {
+                    result.Add(entry.Key, entry.Value);
+                }
+
+                return result;
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(ToJson)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
     }
 }

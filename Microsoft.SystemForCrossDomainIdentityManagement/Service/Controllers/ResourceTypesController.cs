@@ -4,6 +4,7 @@ namespace Microsoft.SCIM
 {
     using System;
     using System.Collections.Generic;
+    using System.Diagnostics; // Added for high-precision timing
     using System.Net;
     using System.Net.Http;
     using System.Web.Http;
@@ -23,6 +24,18 @@ namespace Microsoft.SCIM
         public QueryResponseBase Get()
         {
             string correlationIdentifier = null;
+            bool succeeded = false; // track whether the method completed successfully
+            Stopwatch stopwatch = Stopwatch.StartNew(); // high-resolution timer
+
+            // Emit entry log
+            if (this.TryGetMonitor(out IMonitor entryMonitor))
+            {
+                IInformationNotification entryNotification =
+                    InformationNotificationFactory.Instance.CreateNotification(
+                        // No parameters to log, message in the same natural language (English)
+                        "Beginning execution of ResourceTypesController.Get – retrieving SCIM resource types.");
+                entryMonitor.Inform(entryNotification);
+            }
 
             try
             {
@@ -45,6 +58,8 @@ namespace Microsoft.SCIM
                     result.ItemsPerPage =
                         resources.Count;
                 result.StartIndex = 1;
+
+                succeeded = true; // mark success before returning
                 return result;
 
             }
@@ -103,6 +118,19 @@ namespace Microsoft.SCIM
                 }
 
                 throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (this.TryGetMonitor(out IMonitor exitMonitor))
+                {
+                    string exitMessage =
+                        $"Finished execution of ResourceTypesController.Get. Succeeded: {succeeded}. Duration: {stopwatch.Elapsed}.";
+
+                    IInformationNotification exitNotification =
+                        InformationNotificationFactory.Instance.CreateNotification(exitMessage);
+                    exitMonitor.Inform(exitNotification);
+                }
             }
         }
     }

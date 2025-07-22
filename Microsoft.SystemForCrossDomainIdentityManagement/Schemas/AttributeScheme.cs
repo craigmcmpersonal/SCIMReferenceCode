@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -8,6 +8,7 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Runtime.Serialization;
     using System.Linq;
+    using System.Diagnostics;
 
     [DataContract]
     public sealed class AttributeScheme
@@ -32,23 +33,74 @@ namespace Microsoft.SCIM
 
         public AttributeScheme()
         {
+            // BEGIN GENERATED LOGGING
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            Exception __exception = null;
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification("Begin execution of AttributeScheme default constructor."));
+            try
+            {
+                // Original constructor body intentionally left empty
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of AttributeScheme default constructor in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
+            // END GENERATED LOGGING
         }
 
         public AttributeScheme(string name, AttributeDataType type, bool plural)
         {
-            if (string.IsNullOrWhiteSpace(name))
+            // BEGIN GENERATED LOGGING
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            Exception __exception = null;
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of AttributeScheme(name={name}, type={type}, plural={plural}) constructor."));
+            try
             {
-                throw new ArgumentNullException(nameof(name));
-            }
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    throw new ArgumentNullException(nameof(name));
+                }
 
-            this.OnInitialization();
-            this.OnInitialized();
-            this.Name = name;
-            this.DataType = type;
-            this.Plural = plural;
-            this.Mutability = Mutability.readWrite;
-            this.Returned = Returned.@default;
-            this.Uniqueness = Uniqueness.none;
+                this.OnInitialization();
+                this.OnInitialized();
+                this.Name = name;
+                this.DataType = type;
+                this.Plural = plural;
+                this.Mutability = Mutability.readWrite;
+                this.Returned = Returned.@default;
+                this.Uniqueness = Uniqueness.none;
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of AttributeScheme(name={name}, type={type}, plural={plural}) constructor in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
+            // END GENERATED LOGGING
         }
 
         [DataMember(Name = AttributeNames.CaseExact)]
@@ -225,72 +277,225 @@ namespace Microsoft.SCIM
         
         public void AddSubAttribute(AttributeScheme subAttribute)
         {
-
-            Func<bool> containsFunction =
-                new Func<bool>(
-                        () =>
-                            this
-                            .subAttributes
-                            .Any(
-                                (AttributeScheme item) =>
-                                    string.Equals(item.Name, subAttribute.Name, StringComparison.OrdinalIgnoreCase)));
-            AddItemFunction(subAttribute, subAttributes, containsFunction);
+            // BEGIN GENERATED LOGGING
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            Exception __exception = null;
+            string __params = $"subAttribute.Name={(subAttribute == null ? "null" : subAttribute.Name)}";
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of AddSubAttribute with {__params}."));
+            try
+            {
+                Func<bool> containsFunction =
+                    new Func<bool>(
+                            () =>
+                                this
+                                .subAttributes
+                                .Any(
+                                    (AttributeScheme item) =>
+                                        string.Equals(item.Name, subAttribute.Name, StringComparison.OrdinalIgnoreCase)));
+                AddItemFunction(subAttribute, subAttributes, containsFunction);
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of AddSubAttribute in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
+            // END GENERATED LOGGING
         }
         public void AddCanonicalValues(string canonicalValue)
         {
-            Func<bool> containsFunction =
-                new Func<bool>(
-                        () =>
-                            this
-                            .canonicalValues
-                            .Any(
-                                (string item) =>
-                                    string.Equals(item, canonicalValue, StringComparison.OrdinalIgnoreCase)));
-            AddItemFunction(canonicalValue, canonicalValues, containsFunction);
+            // BEGIN GENERATED LOGGING
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            Exception __exception = null;
+            string __params = $"canonicalValue={canonicalValue}";
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of AddCanonicalValues with {__params}."));
+            try
+            {
+                Func<bool> containsFunction =
+                    new Func<bool>(
+                            () =>
+                                this
+                                .canonicalValues
+                                .Any(
+                                    (string item) =>
+                                        string.Equals(item, canonicalValue, StringComparison.OrdinalIgnoreCase)));
+                AddItemFunction(canonicalValue, canonicalValues, containsFunction);
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of AddCanonicalValues in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
+            // END GENERATED LOGGING
         }
         public void AddReferenceTypes(string referenceType)
         {
-            Func<bool> containsFunction =
-                new Func<bool>(
-                        () =>
-                            this
-                            .referenceTypes
-                            .Any(
-                                (string item) =>
-                                    string.Equals(item, referenceType, StringComparison.OrdinalIgnoreCase)));
-            AddItemFunction(referenceType, referenceTypes, containsFunction);
+            // BEGIN GENERATED LOGGING
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            Exception __exception = null;
+            string __params = $"referenceType={referenceType}";
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of AddReferenceTypes with {__params}."));
+            try
+            {
+                Func<bool> containsFunction =
+                    new Func<bool>(
+                            () =>
+                                this
+                                .referenceTypes
+                                .Any(
+                                    (string item) =>
+                                        string.Equals(item, referenceType, StringComparison.OrdinalIgnoreCase)));
+                AddItemFunction(referenceType, referenceTypes, containsFunction);
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of AddReferenceTypes in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
+            // END GENERATED LOGGING
         }
         private void OnInitialization()
         {
-            this.thisLock = new object();
-            this.subAttributes = new List<AttributeScheme>();
-            this.canonicalValues = new List<string>();
-            this.referenceTypes = new List<string>();
+            // BEGIN GENERATED LOGGING
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            Exception __exception = null;
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification("Begin execution of OnInitialization."));
+            try
+            {
+                this.thisLock = new object();
+                this.subAttributes = new List<AttributeScheme>();
+                this.canonicalValues = new List<string>();
+                this.referenceTypes = new List<string>();
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of OnInitialization in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
+            // END GENERATED LOGGING
         }
 
         private void OnInitialized()
         {
-            this.subAttributesWrapper = this.subAttributes.AsReadOnly();
-            this.canonicalValuesWrapper = this.canonicalValues.AsReadOnly();
-            this.referenceTypesWrapper = this.referenceTypes.AsReadOnly();
+            // BEGIN GENERATED LOGGING
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            Exception __exception = null;
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification("Begin execution of OnInitialized."));
+            try
+            {
+                this.subAttributesWrapper = this.subAttributes.AsReadOnly();
+                this.canonicalValuesWrapper = this.canonicalValues.AsReadOnly();
+                this.referenceTypesWrapper = this.referenceTypes.AsReadOnly();
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of OnInitialized in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
+            // END GENERATED LOGGING
         }
         private void AddItemFunction<T>(T item, List<T> itemCollection, Func<bool> containsFunction)
         {
-            if (null == item)
+            // BEGIN GENERATED LOGGING
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            Exception __exception = null;
+            string __params = $"item={(item == null ? "null" : item.ToString())}";
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of AddItemFunction with {__params}."));
+            try
             {
-
-                throw new ArgumentNullException(nameof(item));
-            }
-            if (!containsFunction())
-            {
-                lock (this.thisLock)
+                if (null == item)
                 {
-                    if (!containsFunction())
+
+                    throw new ArgumentNullException(nameof(item));
+                }
+                if (!containsFunction())
+                {
+                    lock (this.thisLock)
                     {
-                        itemCollection.Add(item);
+                        if (!containsFunction())
+                        {
+                            itemCollection.Add(item);
+                        }
                     }
                 }
             }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of AddItemFunction in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
+            // END GENERATED LOGGING
         }
     }
 }

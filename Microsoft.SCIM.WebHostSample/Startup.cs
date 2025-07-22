@@ -4,6 +4,7 @@
 
 namespace Microsoft.SCIM.WebHostSample
 {
+    using System.Diagnostics;
     using System.Text;
     using System.Threading.Tasks;
     using Microsoft.AspNetCore.Authentication;
@@ -29,97 +30,231 @@ namespace Microsoft.SCIM.WebHostSample
 
         public Startup(IWebHostEnvironment env, IConfiguration configuration)
         {
-            this.environment = env;
-            this.configuration = configuration;
+            // Using a local monitor instance in case the instance property has not yet been initialized
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification("Begin execution of Startup constructor."));
+            Exception __exception = null;
+            try
+            {
+                this.environment = env;
+                this.configuration = configuration;
 
-            this.MonitoringBehavior = new ConsoleMonitor();
-            this.ProviderBehavior = new InMemoryProvider();
+                this.MonitoringBehavior = new ConsoleMonitor();
+                this.ProviderBehavior = new InMemoryProvider();
+            }
+            catch (System.Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of Startup constructor in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         // This method gets called by the runtime. Use this method to add services to the container.
         // For more information on how to configure your application, visit https://go.microsoft.com/fwlink/?LinkID=398940
         public void ConfigureServices(IServiceCollection services)
         {
-            void ConfigureMvcNewtonsoftJsonOptions(MvcNewtonsoftJsonOptions options) => options.SerializerSettings.NullValueHandling = NullValueHandling.Ignore;
-
-            void ConfigureAuthenticationOptions(AuthenticationOptions options)
+            var __stopwatch = Stopwatch.StartNew();
+            System.Exception __exception = null;
+            this.MonitoringBehavior.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(ConfigureServices)} with parameter services."));
+            try
             {
-                options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-                options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-            }
+                // Local functions
+                void ConfigureMvcNewtonsoftJsonOptions(MvcNewtonsoftJsonOptions options) => options.SerializerSettings.NullValueHandling = NullValueHandling.Ignore;
 
-            void ConfigureJwtBearerOptons( JwtBearerOptions options)
-            {
-                if (this.environment.IsDevelopment())
+                void ConfigureAuthenticationOptions(AuthenticationOptions options)
                 {
-                    options.TokenValidationParameters =
-                       new TokenValidationParameters
-                       {
-                           ValidateIssuer = false,
-                           ValidateAudience = false,
-                           ValidateLifetime = false,
-                           ValidateIssuerSigningKey = false,
-                           ValidIssuer = this.configuration["Token:TokenIssuer"],
-                           ValidAudience = this.configuration["Token:TokenAudience"],
-                           IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(this.configuration["Token:IssuerSigningKey"]))
-                       };
-                }
-                else
-                {
-                    options.Authority = this.configuration["Token:TokenIssuer"];
-                    options.Audience = this.configuration["Token:TokenAudience"];
-                    options.Events = new JwtBearerEvents
+                    var __sw = Stopwatch.StartNew();
+                    System.Exception __ex = null;
+                    this.MonitoringBehavior.Inform(InformationNotificationFactory.Instance.CreateNotification("Begin ConfigureAuthenticationOptions."));
+                    try
                     {
-                        OnTokenValidated = context =>
+                        options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+                        options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+                    }
+                    catch (System.Exception ex)
+                    {
+                        __ex = ex;
+                        this.MonitoringBehavior.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                        throw;
+                    }
+                    finally
+                    {
+                        __sw.Stop();
+                        string __msg = $"Finished ConfigureAuthenticationOptions in {__sw.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__ex != null)}";
+                        if (__ex != null)
                         {
-                            return Task.CompletedTask;
-                        },
-                        OnAuthenticationFailed = AuthenticationFailed
-                    };
+                            __msg += $", Exception: {__ex.Message}";
+                        }
+                        this.MonitoringBehavior.Inform(InformationNotificationFactory.Instance.CreateNotification(__msg));
+                    }
                 }
 
+                void ConfigureJwtBearerOptons(JwtBearerOptions options)
+                {
+                    var __sw = Stopwatch.StartNew();
+                    System.Exception __ex = null;
+                    this.MonitoringBehavior.Inform(InformationNotificationFactory.Instance.CreateNotification("Begin ConfigureJwtBearerOptons."));
+                    try
+                    {
+                        if (this.environment.IsDevelopment())
+                        {
+                            options.TokenValidationParameters =
+                               new TokenValidationParameters
+                               {
+                                   ValidateIssuer = false,
+                                   ValidateAudience = false,
+                                   ValidateLifetime = false,
+                                   ValidateIssuerSigningKey = false,
+                                   ValidIssuer = this.configuration["Token:TokenIssuer"],
+                                   ValidAudience = this.configuration["Token:TokenAudience"],
+                                   IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(this.configuration["Token:IssuerSigningKey"]))
+                               };
+                        }
+                        else
+                        {
+                            options.Authority = this.configuration["Token:TokenIssuer"];
+                            options.Audience = this.configuration["Token:TokenAudience"];
+                            options.Events = new JwtBearerEvents
+                            {
+                                OnTokenValidated = context =>
+                                {
+                                    return Task.CompletedTask;
+                                },
+                                OnAuthenticationFailed = AuthenticationFailed
+                            };
+                        }
+                    }
+                    catch (System.Exception ex)
+                    {
+                        __ex = ex;
+                        this.MonitoringBehavior.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                        throw;
+                    }
+                    finally
+                    {
+                        __sw.Stop();
+                        string __msg = $"Finished ConfigureJwtBearerOptons in {__sw.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__ex != null)}";
+                        if (__ex != null)
+                        {
+                            __msg += $", Exception: {__ex.Message}";
+                        }
+                        this.MonitoringBehavior.Inform(InformationNotificationFactory.Instance.CreateNotification(__msg));
+                    }
+                }
+
+                services.AddAuthentication(ConfigureAuthenticationOptions).AddJwtBearer(ConfigureJwtBearerOptons);
+                services.AddControllers().AddNewtonsoftJson(ConfigureMvcNewtonsoftJsonOptions);
+
+                services.AddSingleton(typeof(IProvider), this.ProviderBehavior);
+                services.AddSingleton(typeof(IMonitor), this.MonitoringBehavior);
             }
-
-            services.AddAuthentication(ConfigureAuthenticationOptions).AddJwtBearer(ConfigureJwtBearerOptons);
-            services.AddControllers().AddNewtonsoftJson(ConfigureMvcNewtonsoftJsonOptions);
-
-            services.AddSingleton(typeof(IProvider), this.ProviderBehavior);
-            services.AddSingleton(typeof(IMonitor), this.MonitoringBehavior);
+            catch (System.Exception ex)
+            {
+                __exception = ex;
+                this.MonitoringBehavior.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(ConfigureServices)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                this.MonitoringBehavior.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
         public void Configure(IApplicationBuilder app)
         {
-            if (this.environment.IsDevelopment())
+            var __stopwatch = Stopwatch.StartNew();
+            System.Exception __exception = null;
+            this.MonitoringBehavior.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(Configure)} with parameter app."));
+            try
             {
-                app.UseDeveloperExceptionPage();
-            }
-
-            app.UseHsts();
-            app.UseRouting();
-            app.UseHttpsRedirection();
-            app.UseAuthentication();
-            app.UseAuthorization();
-
-            app.UseEndpoints(
-                (IEndpointRouteBuilder endpoints) =>
+                if (this.environment.IsDevelopment())
                 {
-                    endpoints.MapDefaultControllerRoute();
-                });
+                    app.UseDeveloperExceptionPage();
+                }
+
+                app.UseHsts();
+                app.UseRouting();
+                app.UseHttpsRedirection();
+                app.UseAuthentication();
+                app.UseAuthorization();
+
+                app.UseEndpoints(
+                    (IEndpointRouteBuilder endpoints) =>
+                    {
+                        endpoints.MapDefaultControllerRoute();
+                    });
+            }
+            catch (System.Exception ex)
+            {
+                __exception = ex;
+                this.MonitoringBehavior.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(Configure)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                this.MonitoringBehavior.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         private Task AuthenticationFailed(AuthenticationFailedContext arg)
         {
-            // For debugging purposes only!
-            string authenticationExceptionMessage = $"{{AuthenticationFailed: '{arg.Exception.Message}'}}";
+            var __stopwatch = Stopwatch.StartNew();
+            System.Exception __exception = null;
+            this.MonitoringBehavior.Inform(InformationNotificationFactory.Instance.CreateNotification("Begin execution of AuthenticationFailed."));
+            try
+            {
+                // For debugging purposes only!
+                string authenticationExceptionMessage = $"{{AuthenticationFailed: '{arg.Exception.Message}'}}";
 
-            arg.Response.ContentLength = authenticationExceptionMessage.Length;
-            arg.Response.Body.WriteAsync(
-                Encoding.UTF8.GetBytes(authenticationExceptionMessage), 
-                0,
-                authenticationExceptionMessage.Length);
+                arg.Response.ContentLength = authenticationExceptionMessage.Length;
+                arg.Response.Body.WriteAsync(
+                    Encoding.UTF8.GetBytes(authenticationExceptionMessage),
+                    0,
+                    authenticationExceptionMessage.Length);
 
-            return Task.FromException(arg.Exception);
+                return Task.FromException(arg.Exception);
+            }
+            catch (System.Exception ex)
+            {
+                __exception = ex;
+                this.MonitoringBehavior.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of AuthenticationFailed in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                this.MonitoringBehavior.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
     }
 }

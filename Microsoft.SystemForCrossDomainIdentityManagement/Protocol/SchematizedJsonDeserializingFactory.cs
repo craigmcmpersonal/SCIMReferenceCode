@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -7,11 +7,15 @@ namespace Microsoft.SCIM
     using System;
     using System.Collections;
     using System.Collections.Generic;
+    using System.Diagnostics;
     using System.Linq;
     using System.Threading;
 
     public sealed class SchematizedJsonDeserializingFactory : SchematizedJsonDeserializingFactoryBase
     {
+        // Static monitor instance so the factory can log even when it is created manually (outside DI)
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
+
         private ISchematizedJsonDeserializingFactory<PatchRequest2> patchSerializer;
        
         public override IReadOnlyCollection<IExtension> Extensions
@@ -52,148 +56,264 @@ namespace Microsoft.SCIM
             IReadOnlyCollection<string> schemaIdentifiers,
             IReadOnlyDictionary<string, object> json)
         {
-            if (null == schemaIdentifiers)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{this.GetType().Name}.{nameof(CreateGroup)} started",
+                    $"schemaIdentifiers.Count: {schemaIdentifiers?.Count ?? 0}, json.Count: {json?.Count ?? 0}"));
+            try
             {
-                throw new ArgumentNullException(nameof(schemaIdentifiers));
-            }
+                if (null == schemaIdentifiers)
+                {
+                    throw new ArgumentNullException(nameof(schemaIdentifiers));
+                }
 
-            if (null == json)
+                if (null == json)
+                {
+                    throw new ArgumentNullException(nameof(json));
+                }
+
+                if (this.GroupDeserializationBehavior != null)
+                {
+                    Resource group = this.GroupDeserializationBehavior.Create(json);
+                    return group;
+                }
+
+                if (schemaIdentifiers.Count != 1)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementProtocolResources.ExceptionInvalidResource);
+                }
+
+                Resource result = new Core2GroupJsonDeserializingFactory().Create(json);
+                return result;
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentNullException(nameof(json));
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            if (this.GroupDeserializationBehavior != null)
+            finally
             {
-                Resource group = this.GroupDeserializationBehavior.Create(json);
-                return group;
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{this.GetType().Name}.{nameof(CreateGroup)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
-
-            if (schemaIdentifiers.Count != 1)
-            {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementProtocolResources.ExceptionInvalidResource);
-            }
-
-            Resource result = new Core2GroupJsonDeserializingFactory().Create(json);
-            return result;
         }
 
         private Schematized CreatePatchRequest(IReadOnlyDictionary<string, object> json)
         {
-            if (null == json)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{this.GetType().Name}.{nameof(CreatePatchRequest)} started",
+                    $"json.Count: {json?.Count ?? 0}"));
+            try
             {
-                throw new ArgumentNullException(nameof(json));
-            }
+                if (null == json)
+                {
+                    throw new ArgumentNullException(nameof(json));
+                }
 
-            if (this.TryCreatePatchRequest2Legacy(json, out Schematized result))
+                if (this.TryCreatePatchRequest2Legacy(json, out Schematized result))
+                {
+                    return result;
+                }
+
+                if (SchematizedJsonDeserializingFactory.TryCreatePatchRequest2Compliant(json, out result))
+                {
+                    return result;
+                }
+
+                throw new InvalidOperationException(
+                    SystemForCrossDomainIdentityManagementProtocolResources.ExceptionInvalidRequest);
+            }
+            catch (Exception ex)
             {
-                return result;
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            if (SchematizedJsonDeserializingFactory.TryCreatePatchRequest2Compliant(json, out result))
+            finally
             {
-                return result;
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{this.GetType().Name}.{nameof(CreatePatchRequest)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
-
-            throw new InvalidOperationException(
-                SystemForCrossDomainIdentityManagementProtocolResources.ExceptionInvalidRequest);
         }
 
         private Resource CreateUser(
             IReadOnlyCollection<string> schemaIdentifiers,
             IReadOnlyDictionary<string, object> json)
         {
-            if (null == schemaIdentifiers)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{this.GetType().Name}.{nameof(CreateUser)} started",
+                    $"schemaIdentifiers.Count: {schemaIdentifiers?.Count ?? 0}, json.Count: {json?.Count ?? 0}"));
+            try
             {
-                throw new ArgumentNullException(nameof(schemaIdentifiers));
-            }
-
-            if (null == json)
-            {
-                throw new ArgumentNullException(nameof(json));
-            }
-
-            if (this.UserDeserializationBehavior != null)
-            {
-                Resource result = this.UserDeserializationBehavior.Create(json);
-                return result;
-            }
-
-            if
-            (
-                    schemaIdentifiers
-                    .SingleOrDefault(
-                        (string item) =>
-                            item.Equals(
-                                SchemaIdentifiers.Core2EnterpriseUser,
-                                StringComparison.OrdinalIgnoreCase)) != null
-            )
-            {
-                Resource result = new Core2EnterpriseUserJsonDeserializingFactory().Create(json);
-                return result;
-            }
-            else
-            {
-                if (schemaIdentifiers.Count != 1)
+                if (null == schemaIdentifiers)
                 {
-                    throw new ArgumentException(SystemForCrossDomainIdentityManagementProtocolResources.ExceptionInvalidResource);
+                    throw new ArgumentNullException(nameof(schemaIdentifiers));
                 }
 
-                Resource result = new Core2UserJsonDeserializingFactory().Create(json);
-                return result;
+                if (null == json)
+                {
+                    throw new ArgumentNullException(nameof(json));
+                }
+
+                if (this.UserDeserializationBehavior != null)
+                {
+                    Resource result = this.UserDeserializationBehavior.Create(json);
+                    return result;
+                }
+
+                if
+                (
+                        schemaIdentifiers
+                        .SingleOrDefault(
+                            (string item) =>
+                                item.Equals(
+                                    SchemaIdentifiers.Core2EnterpriseUser,
+                                    StringComparison.OrdinalIgnoreCase)) != null
+                )
+                {
+                    Resource result = new Core2EnterpriseUserJsonDeserializingFactory().Create(json);
+                    return result;
+                }
+                else
+                {
+                    if (schemaIdentifiers.Count != 1)
+                    {
+                        throw new ArgumentException(SystemForCrossDomainIdentityManagementProtocolResources.ExceptionInvalidResource);
+                    }
+
+                    Resource result = new Core2UserJsonDeserializingFactory().Create(json);
+                    return result;
+                }
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{this.GetType().Name}.{nameof(CreateUser)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
         }
        
         public override Schematized Create(IReadOnlyDictionary<string, object> json)
         {
-            if (null == json)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{this.GetType().Name}.{nameof(Create)} started",
+                    $"json.Count: {json?.Count ?? 0}"));
+            try
             {
-                return null;
-            }
+                if (null == json)
+                {
+                    return null;
+                }
 
-            IReadOnlyDictionary<string, object> normalizedJson = this.Normalize(json);
-            if (!normalizedJson.TryGetValue(AttributeNames.Schemas, out object value))
-            {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementProtocolResources.ExceptionUnidentifiableSchema);
-            }
+                IReadOnlyDictionary<string, object> normalizedJson = this.Normalize(json);
+                if (!normalizedJson.TryGetValue(AttributeNames.Schemas, out object value))
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementProtocolResources.ExceptionUnidentifiableSchema);
+                }
 
-            IReadOnlyCollection<string> schemaIdentifiers;
+                IReadOnlyCollection<string> schemaIdentifiers;
 
-            switch (value)
-            {
-                case IEnumerable schemas:
-                    schemaIdentifiers = schemas.ToCollection<string>();
-                    break;
-                default:
-                    throw new ArgumentException(
-                        SystemForCrossDomainIdentityManagementProtocolResources.ExceptionUnidentifiableSchema);
-            }
+                switch (value)
+                {
+                    case IEnumerable schemas:
+                        schemaIdentifiers = schemas.ToCollection<string>();
+                        break;
+                    default:
+                        throw new ArgumentException(
+                            SystemForCrossDomainIdentityManagementProtocolResources.ExceptionUnidentifiableSchema);
+                }
 
 #pragma warning disable IDE0018 // Inline variable declaration
-            Schematized result;
+                Schematized result;
 #pragma warning restore IDE0018 // Inline variable declaration
-            if (this.TryCreateResourceFrom(normalizedJson, schemaIdentifiers, out result))
-            {
-                return result;
-            }
+                if (this.TryCreateResourceFrom(normalizedJson, schemaIdentifiers, out result))
+                {
+                    return result;
+                }
 
-            if (this.TryCreateProtocolObjectFrom(normalizedJson, schemaIdentifiers, out result))
-            {
-                return result;
-            }
+                if (this.TryCreateProtocolObjectFrom(normalizedJson, schemaIdentifiers, out result))
+                {
+                    return result;
+                }
 
-            if (this.TryCreateExtensionObjectFrom(normalizedJson, schemaIdentifiers, out result))
-            {
-                return result;
-            }
+                if (this.TryCreateExtensionObjectFrom(normalizedJson, schemaIdentifiers, out result))
+                {
+                    return result;
+                }
 
-            string allSchemaIdentifiers = string.Join(Environment.NewLine, schemaIdentifiers);
-            throw new NotSupportedException(allSchemaIdentifiers);
+                string allSchemaIdentifiers = string.Join(Environment.NewLine, schemaIdentifiers);
+                throw new NotSupportedException(allSchemaIdentifiers);
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{this.GetType().Name}.{nameof(Create)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         private static ISchematizedJsonDeserializingFactory<PatchRequest2> InitializePatchSerializer()
         {
-            ISchematizedJsonDeserializingFactory<PatchRequest2> result = new PatchRequest2JsonDeserializingFactory();
-            return result;
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            string typeName = typeof(SchematizedJsonDeserializingFactory).Name;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{typeName}.{nameof(InitializePatchSerializer)} started",
+                    string.Empty));
+            try
+            {
+                ISchematizedJsonDeserializingFactory<PatchRequest2> result = new PatchRequest2JsonDeserializingFactory();
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{typeName}.{nameof(InitializePatchSerializer)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         private bool TryCreateExtensionObjectFrom(
@@ -201,104 +321,174 @@ namespace Microsoft.SCIM
             IReadOnlyCollection<string> schemaIdentifiers,
             out Schematized schematized)
         {
-            schematized = null;
-
-            if (null == json)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{this.GetType().Name}.{nameof(TryCreateExtensionObjectFrom)} started",
+                    $"schemaIdentifiers.Count: {schemaIdentifiers?.Count ?? 0}, json.Count: {json?.Count ?? 0}"));
+            try
             {
-                throw new ArgumentNullException(nameof(json));
-            }
+                schematized = null;
 
-            if (null == schemaIdentifiers)
-            {
-                throw new ArgumentNullException(nameof(schemaIdentifiers));
-            }
+                if (null == json)
+                {
+                    throw new ArgumentNullException(nameof(json));
+                }
 
-            if (null == this.Extensions)
-            {
+                if (null == schemaIdentifiers)
+                {
+                    throw new ArgumentNullException(nameof(schemaIdentifiers));
+                }
+
+                if (null == this.Extensions)
+                {
+                    return false;
+                }
+
+                if (this.Extensions.TryMatch(schemaIdentifiers, out IExtension matchingExtension))
+                {
+                    schematized = matchingExtension.JsonDeserializingFactory(json);
+                    return true;
+                }
+
                 return false;
             }
-
-            if (this.Extensions.TryMatch(schemaIdentifiers, out IExtension matchingExtension))
+            catch (Exception ex)
             {
-                schematized = matchingExtension.JsonDeserializingFactory(json);
-                return true;
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            return false;
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{this.GetType().Name}.{nameof(TryCreateExtensionObjectFrom)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         private static bool TryCreatePatchRequest2Compliant(
             IReadOnlyDictionary<string, object> json,
             out Schematized schematized)
         {
-            schematized = null;
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            string typeName = typeof(SchematizedJsonDeserializingFactory).Name;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{typeName}.{nameof(TryCreatePatchRequest2Compliant)} started",
+                    $"json.Count: {json?.Count ?? 0}"));
             try
             {
-                ISchematizedJsonDeserializingFactory<PatchRequest2> deserializer =
-                    new PatchRequest2JsonDeserializingFactory();
-                schematized = deserializer.Create(json);
-            }
-            catch (OutOfMemoryException)
-            {
-                throw;
-            }
-            catch (ThreadAbortException)
-            {
-                throw;
-            }
-            catch (ThreadInterruptedException)
-            {
-                throw;
-            }
-            catch (StackOverflowException)
-            {
-                throw;
-            }
+                schematized = null;
+                try
+                {
+                    ISchematizedJsonDeserializingFactory<PatchRequest2> deserializer =
+                        new PatchRequest2JsonDeserializingFactory();
+                    schematized = deserializer.Create(json);
+                }
+                catch (OutOfMemoryException)
+                {
+                    throw;
+                }
+                catch (ThreadAbortException)
+                {
+                    throw;
+                }
+                catch (ThreadInterruptedException)
+                {
+                    throw;
+                }
+                catch (StackOverflowException)
+                {
+                    throw;
+                }
 #pragma warning disable CA1031 // Do not catch general exception types
-            catch
-            {
-                return false;
-            }
+                catch
+                {
+                    return false;
+                }
 #pragma warning restore CA1031 // Do not catch general exception types
 
-            return true;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{typeName}.{nameof(TryCreatePatchRequest2Compliant)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         private bool TryCreatePatchRequest2Legacy(
             IReadOnlyDictionary<string, object> json,
             out Schematized schematized)
         {
-            schematized = null;
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{this.GetType().Name}.{nameof(TryCreatePatchRequest2Legacy)} started",
+                    $"json.Count: {json?.Count ?? 0}"));
             try
             {
-                ISchematizedJsonDeserializingFactory<PatchRequest2> deserializer =
-                    this.PatchRequest2DeserializationBehavior ?? new PatchRequest2JsonDeserializingFactory();
-                schematized = deserializer.Create(json);
-            }
-            catch (OutOfMemoryException)
-            {
-                throw;
-            }
-            catch (ThreadAbortException)
-            {
-                throw;
-            }
-            catch (ThreadInterruptedException)
-            {
-                throw;
-            }
-            catch (StackOverflowException)
-            {
-                throw;
-            }
+                schematized = null;
+                try
+                {
+                    ISchematizedJsonDeserializingFactory<PatchRequest2> deserializer =
+                        this.PatchRequest2DeserializationBehavior ?? new PatchRequest2JsonDeserializingFactory();
+                    schematized = deserializer.Create(json);
+                }
+                catch (OutOfMemoryException)
+                {
+                    throw;
+                }
+                catch (ThreadAbortException)
+                {
+                    throw;
+                }
+                catch (ThreadInterruptedException)
+                {
+                    throw;
+                }
+                catch (StackOverflowException)
+                {
+                    throw;
+                }
 #pragma warning disable CA1031 // Do not catch general exception types
-            catch
-            {
-                return false;
-            }
+                catch
+                {
+                    return false;
+                }
 #pragma warning restore CA1031 // Do not catch general exception types
 
-            return true;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{this.GetType().Name}.{nameof(TryCreatePatchRequest2Legacy)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         private bool TryCreateProtocolObjectFrom(
@@ -306,52 +496,75 @@ namespace Microsoft.SCIM
             IReadOnlyCollection<string> schemaIdentifiers,
             out Schematized schematized)
         {
-            schematized = null;
-
-            if (null == json)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{this.GetType().Name}.{nameof(TryCreateProtocolObjectFrom)} started",
+                    $"schemaIdentifiers.Count: {schemaIdentifiers?.Count ?? 0}, json.Count: {json?.Count ?? 0}"));
+            try
             {
-                throw new ArgumentNullException(nameof(json));
-            }
+                schematized = null;
 
-            if (null == schemaIdentifiers)
-            {
-                throw new ArgumentNullException(nameof(schemaIdentifiers));
-            }
+                if (null == json)
+                {
+                    throw new ArgumentNullException(nameof(json));
+                }
 
-            if (schemaIdentifiers.Count != 1)
-            {
+                if (null == schemaIdentifiers)
+                {
+                    throw new ArgumentNullException(nameof(schemaIdentifiers));
+                }
+
+                if (schemaIdentifiers.Count != 1)
+                {
+                    return false;
+                }
+
+                if
+                (
+                    schemaIdentifiers
+                    .SingleOrDefault(
+                        (string item) =>
+                            item.Equals(
+                                ProtocolSchemaIdentifiers.Version2PatchOperation,
+                                StringComparison.OrdinalIgnoreCase)) != null
+                )
+                {
+                    schematized = this.CreatePatchRequest(json);
+                    return true;
+                }
+
+                if
+                (
+                    schemaIdentifiers
+                    .SingleOrDefault(
+                        (string item) =>
+                            item.Equals(
+                                ProtocolSchemaIdentifiers.Version2Error,
+                                StringComparison.OrdinalIgnoreCase)) != null
+                )
+                {
+                    schematized = new ErrorResponseJsonDeserializingFactory().Create(json);
+                    return true;
+                }
+
                 return false;
             }
-
-            if
-            (
-                schemaIdentifiers
-                .SingleOrDefault(
-                    (string item) =>
-                        item.Equals(
-                            ProtocolSchemaIdentifiers.Version2PatchOperation,
-                            StringComparison.OrdinalIgnoreCase)) != null
-            )
+            catch (Exception ex)
             {
-                schematized = this.CreatePatchRequest(json);
-                return true;
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            if
-            (
-                schemaIdentifiers
-                .SingleOrDefault(
-                    (string item) =>
-                        item.Equals(
-                            ProtocolSchemaIdentifiers.Version2Error,
-                            StringComparison.OrdinalIgnoreCase)) != null
-            )
+            finally
             {
-                schematized = new ErrorResponseJsonDeserializingFactory().Create(json);
-                return true;
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{this.GetType().Name}.{nameof(TryCreateProtocolObjectFrom)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
-
-            return false;
         }
 
         private bool TryCreateResourceFrom(
@@ -359,47 +572,70 @@ namespace Microsoft.SCIM
             IReadOnlyCollection<string> schemaIdentifiers,
             out Schematized schematized)
         {
-            schematized = null;
-
-            if (null == json)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{this.GetType().Name}.{nameof(TryCreateResourceFrom)} started",
+                    $"schemaIdentifiers.Count: {schemaIdentifiers?.Count ?? 0}, json.Count: {json?.Count ?? 0}"));
+            try
             {
-                throw new ArgumentNullException(nameof(json));
-            }
+                schematized = null;
 
-            if (null == schemaIdentifiers)
+                if (null == json)
+                {
+                    throw new ArgumentNullException(nameof(json));
+                }
+
+                if (null == schemaIdentifiers)
+                {
+                    throw new ArgumentNullException(nameof(schemaIdentifiers));
+                }
+
+                if
+                (
+                    schemaIdentifiers
+                    .SingleOrDefault(
+                        (string item) =>
+                            item.Equals(
+                                SchemaIdentifiers.Core2User,
+                                StringComparison.OrdinalIgnoreCase)) != null
+                )
+                {
+                    schematized = this.CreateUser(schemaIdentifiers, json);
+                    return true;
+                }
+
+                if
+                (
+                    schemaIdentifiers
+                    .SingleOrDefault(
+                        (string item) =>
+                            item.Equals(
+                                SchemaIdentifiers.Core2Group,
+                                StringComparison.OrdinalIgnoreCase)) != null
+                )
+                {
+                    schematized = this.CreateGroup(schemaIdentifiers, json);
+                    return true;
+                }
+
+                return false;
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentNullException(nameof(schemaIdentifiers));
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            if
-            (
-                schemaIdentifiers
-                .SingleOrDefault(
-                    (string item) =>
-                        item.Equals(
-                            SchemaIdentifiers.Core2User,
-                            StringComparison.OrdinalIgnoreCase)) != null
-            )
+            finally
             {
-                schematized = this.CreateUser(schemaIdentifiers, json);
-                return true;
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{this.GetType().Name}.{nameof(TryCreateResourceFrom)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
-
-            if
-            (
-                schemaIdentifiers
-                .SingleOrDefault(
-                    (string item) =>
-                        item.Equals(
-                            SchemaIdentifiers.Core2Group,
-                            StringComparison.OrdinalIgnoreCase)) != null
-            )
-            {
-                schematized = this.CreateGroup(schemaIdentifiers, json);
-                return true;
-            }
-
-            return false;
         }
     }
 }

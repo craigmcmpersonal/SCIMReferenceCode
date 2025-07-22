@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -6,6 +6,7 @@ namespace Microsoft.SCIM
 {
     using System;
     using System.Collections.Generic;
+    using System.Diagnostics;
     using System.Globalization;
     using System.Text.RegularExpressions;
 
@@ -42,14 +43,40 @@ namespace Microsoft.SCIM
 
         private const char SeperatorAttributes = '.';
 
+        // Static monitor instance so this class can log even when it is created manually (outside DI)
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
+
         private Path(string pathExpression)
         {
-            if (string.IsNullOrWhiteSpace(pathExpression))
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{nameof(Path)} constructor started",
+                    $"{ArgumentNamePathExpression}: {pathExpression ?? "null"}"));
+            try
             {
-                throw new ArgumentNullException(Path.ArgumentNamePathExpression);
-            }
+                if (string.IsNullOrWhiteSpace(pathExpression))
+                {
+                    throw new ArgumentNullException(Path.ArgumentNamePathExpression);
+                }
 
-            this.Expression = pathExpression;
+                this.Expression = pathExpression;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{nameof(Path)} constructor finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         public string AttributePath
@@ -85,112 +112,181 @@ namespace Microsoft.SCIM
 
         public static IPath Create(string pathExpression)
         {
-            if (string.IsNullOrWhiteSpace(pathExpression))
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{nameof(Create)} started",
+                    $"{ArgumentNamePathExpression}: {pathExpression ?? "null"}"));
+            try
             {
-                throw new ArgumentNullException(Path.ArgumentNamePathExpression);
-            }
+                if (string.IsNullOrWhiteSpace(pathExpression))
+                {
+                    throw new ArgumentNullException(Path.ArgumentNamePathExpression);
+                }
 
-            if (!Path.TryParse(pathExpression, out IPath result))
+                if (!Path.TryParse(pathExpression, out IPath result))
+                {
+                    string exceptionMessage =
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            SystemForCrossDomainIdentityManagementProtocolResources.ExceptionInvalidPathTemplate,
+                            pathExpression);
+                    throw new ArgumentException(exceptionMessage);
+                }
+
+                return result;
+            }
+            catch (Exception ex)
             {
-                string exceptionMessage =
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        SystemForCrossDomainIdentityManagementProtocolResources.ExceptionInvalidPathTemplate,
-                        pathExpression);
-                throw new ArgumentException(exceptionMessage);
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            return result;
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{nameof(Create)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         private static bool TryExtractSchemaIdentifier(string pathExpression, out string schemaIdentifier)
         {
-            schemaIdentifier = null;
-
-            if (string.IsNullOrWhiteSpace(pathExpression))
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{nameof(TryExtractSchemaIdentifier)} started",
+                    $"{ArgumentNamePathExpression}: {pathExpression ?? "null"}"));
+            try
             {
-                return false;
-            }
+                schemaIdentifier = null;
 
-            if (!pathExpression.StartsWith(Path.SchemaIdentifierSubnamespace, StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            foreach (string item in Path.ObsoleteSchemaPrefixPatterns.Value)
-            {
-                if (pathExpression.StartsWith(item, StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrWhiteSpace(pathExpression))
                 {
                     return false;
                 }
-            }
 
-            int seperatorIndex =
-                pathExpression.LastIndexOf(
-                    SchemaConstants.SeparatorSchemaIdentifierAttribute,
-                    StringComparison.OrdinalIgnoreCase);
-            if (-1 == seperatorIndex)
+                if (!pathExpression.StartsWith(Path.SchemaIdentifierSubnamespace, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                foreach (string item in Path.ObsoleteSchemaPrefixPatterns.Value)
+                {
+                    if (pathExpression.StartsWith(item, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+                }
+
+                int seperatorIndex =
+                    pathExpression.LastIndexOf(
+                        SchemaConstants.SeparatorSchemaIdentifierAttribute,
+                        StringComparison.OrdinalIgnoreCase);
+                if (-1 == seperatorIndex)
+                {
+                    return false;
+                }
+
+                schemaIdentifier = pathExpression.Substring(0, seperatorIndex);
+                return true;
+            }
+            catch (Exception ex)
             {
-                return false;
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            schemaIdentifier = pathExpression.Substring(0, seperatorIndex);
-            return true;
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{nameof(TryExtractSchemaIdentifier)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         public static bool TryParse(string pathExpression, out IPath path)
         {
-            path = null;
-
-            if (string.IsNullOrWhiteSpace(pathExpression))
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{nameof(TryParse)} started",
+                    $"{ArgumentNamePathExpression}: {pathExpression ?? "null"}"));
+            try
             {
-                throw new ArgumentNullException(Path.ArgumentNamePathExpression);
-            }
+                path = null;
 
-            Path buffer = new Path(pathExpression);
-
-            string expression = pathExpression;
-
-            if (Path.TryExtractSchemaIdentifier(pathExpression, out string schemaIdentifier))
-            {
-                expression = expression.Substring(schemaIdentifier.Length + 1);
-                buffer.SchemaIdentifier = schemaIdentifier;
-            }
-
-            int seperatorIndex = expression.IndexOf(Path.SeperatorAttributes, StringComparison.InvariantCulture);
-            if (seperatorIndex >= 0)
-            {
-                string valuePathExpression = expression.Substring(seperatorIndex + 1);
-
-                expression = expression.Substring(0, seperatorIndex);
-
-                if (!Path.TryParse(valuePathExpression, out IPath valuePath))
+                if (string.IsNullOrWhiteSpace(pathExpression))
                 {
-                    return false;
+                    throw new ArgumentNullException(Path.ArgumentNamePathExpression);
                 }
-                buffer.ValuePath = valuePath;
-                buffer.SubAttributes = Array.Empty<IFilter>();
-            }
 
-            Match match = Path.RegularExpression.Value.Match(expression);
-            if (!match.Success)
-            {
-                buffer.AttributePath = expression;
-                buffer.SubAttributes = Array.Empty<IFilter>();
-            }
-            else
-            {
-                buffer.AttributePath = match.Groups[Path.ConstructNameValuePath].Value;
-                string filterExpression = match.Groups[Path.ConstructNameSubAttributes].Value;
-                if (!Filter.TryParse(filterExpression, out IReadOnlyCollection<IFilter> filters))
+                Path buffer = new Path(pathExpression);
+
+                string expression = pathExpression;
+
+                if (Path.TryExtractSchemaIdentifier(pathExpression, out string schemaIdentifier))
                 {
-                    return false;
+                    expression = expression.Substring(schemaIdentifier.Length + 1);
+                    buffer.SchemaIdentifier = schemaIdentifier;
                 }
-                buffer.SubAttributes = filters;
-            }
 
-            path = buffer;
-            return true;
+                int seperatorIndex = expression.IndexOf(Path.SeperatorAttributes, StringComparison.InvariantCulture);
+                if (seperatorIndex >= 0)
+                {
+                    string valuePathExpression = expression.Substring(seperatorIndex + 1);
+
+                    expression = expression.Substring(0, seperatorIndex);
+
+                    if (!Path.TryParse(valuePathExpression, out IPath valuePath))
+                    {
+                        return false;
+                    }
+                    buffer.ValuePath = valuePath;
+                    buffer.SubAttributes = Array.Empty<IFilter>();
+                }
+
+                Match match = Path.RegularExpression.Value.Match(expression);
+                if (!match.Success)
+                {
+                    buffer.AttributePath = expression;
+                    buffer.SubAttributes = Array.Empty<IFilter>();
+                }
+                else
+                {
+                    buffer.AttributePath = match.Groups[Path.ConstructNameValuePath].Value;
+                    string filterExpression = match.Groups[Path.ConstructNameSubAttributes].Value;
+                    if (!Filter.TryParse(filterExpression, out IReadOnlyCollection<IFilter> filters))
+                    {
+                        return false;
+                    }
+                    buffer.SubAttributes = filters;
+                }
+
+                path = buffer;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{nameof(TryParse)} finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         public override string ToString()

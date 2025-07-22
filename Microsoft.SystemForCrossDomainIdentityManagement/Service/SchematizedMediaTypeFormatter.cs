@@ -13,10 +13,14 @@ namespace Microsoft.SCIM
     using System.Threading;
     using System.Threading.Tasks;
     using System.Web.Http;
+    using System.Diagnostics;
 
     public sealed class SchematizedMediaTypeFormatter : MediaTypeFormatter
     {
         private static readonly Encoding Encoding = Encoding.UTF8;
+
+        // Static monitor instance so static helpers and the constructor can emit logs
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
 
         private static readonly Lazy<MediaTypeHeaderValue> MediaTypeHeaderJavaWebToken =
             new Lazy<MediaTypeHeaderValue>(
@@ -42,14 +46,36 @@ namespace Microsoft.SCIM
             IMonitor monitor,
             JsonDeserializingFactory<Schematized> deserializingFactory)
         {
-            this.Monitor = monitor ?? throw new ArgumentNullException(nameof(monitor));
+            // Entry logging
+            Stopwatch constructorStopwatch = Stopwatch.StartNew();
+            Exception constructorException = null;
+            StaticMonitor.Inform(new InformationNotification(
+                $"{nameof(SchematizedMediaTypeFormatter)} constructor started",
+                $"monitorNull: {monitor == null}, deserializingFactoryNull: {deserializingFactory == null}"));
 
-            this.SupportedMediaTypes.Add(SchematizedMediaTypeFormatter.MediaTypeHeaderJavaWebToken.Value);
-            this.SupportedMediaTypes.Add(SchematizedMediaTypeFormatter.MediaTypeHeaderJson.Value);
-            this.SupportedMediaTypes.Add(SchematizedMediaTypeFormatter.MediaTypeHeaderProtocol.Value);
-            this.SupportedMediaTypes.Add(SchematizedMediaTypeFormatter.MediaTypeHeaderStream.Value);
+            try
+            {
+                this.Monitor = monitor ?? throw new ArgumentNullException(nameof(monitor));
 
-            this.DeserializingFactory = deserializingFactory ?? throw new ArgumentNullException(nameof(deserializingFactory));
+                this.SupportedMediaTypes.Add(SchematizedMediaTypeFormatter.MediaTypeHeaderJavaWebToken.Value);
+                this.SupportedMediaTypes.Add(SchematizedMediaTypeFormatter.MediaTypeHeaderJson.Value);
+                this.SupportedMediaTypes.Add(SchematizedMediaTypeFormatter.MediaTypeHeaderProtocol.Value);
+                this.SupportedMediaTypes.Add(SchematizedMediaTypeFormatter.MediaTypeHeaderStream.Value);
+
+                this.DeserializingFactory = deserializingFactory ?? throw new ArgumentNullException(nameof(deserializingFactory));
+            }
+            catch (Exception ex)
+            {
+                constructorException = ex;
+                throw;
+            }
+            finally
+            {
+                constructorStopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification(
+                    $"{nameof(SchematizedMediaTypeFormatter)} constructor finished",
+                    $"duration: {constructorStopwatch.Elapsed.TotalMilliseconds} ms, exception: {(constructorException?.ToString() ?? "none")}"));
+            }
         }
 
         private JsonDeserializingFactory<Schematized> DeserializingFactory
@@ -66,159 +92,300 @@ namespace Microsoft.SCIM
 
         private static bool CanProcessType(Type type)
         {
-            Type schematizedType = typeof(Schematized);
-            bool result = schematizedType.IsAssignableFrom(type) || type == typeof(string);
-            return result;
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification(
+                $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(CanProcessType)} started",
+                $"type: {type?.FullName ?? "null"}"));
+            try
+            {
+                Type schematizedType = typeof(Schematized);
+                bool result = schematizedType.IsAssignableFrom(type) || type == typeof(string);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification(
+                    $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(CanProcessType)} finished",
+                    $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.ToString() ?? "none")}"));
+            }
         }
 
         public override bool CanReadType(Type type)
         {
-            if (null == type)
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            this.Monitor.Inform(new InformationNotification(
+                $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(CanReadType)} started",
+                $"type: {type?.FullName ?? "null"}"));
+            try
             {
-                throw new ArgumentNullException(nameof(type));
-            }
+                if (null == type)
+                {
+                    throw new ArgumentNullException(nameof(type));
+                }
 
-            bool result = SchematizedMediaTypeFormatter.CanProcessType(type);
-            return result;
+                bool result = SchematizedMediaTypeFormatter.CanProcessType(type);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                this.Monitor.Inform(new InformationNotification(
+                    $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(CanReadType)} finished",
+                    $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.ToString() ?? "none")}"));
+            }
         }
 
         public override bool CanWriteType(Type type)
         {
-            if (null == type)
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            this.Monitor.Inform(new InformationNotification(
+                $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(CanWriteType)} started",
+                $"type: {type?.FullName ?? "null"}"));
+            try
             {
-                throw new ArgumentNullException(nameof(type));
-            }
+                if (null == type)
+                {
+                    throw new ArgumentNullException(nameof(type));
+                }
 
-            bool result = SchematizedMediaTypeFormatter.CanProcessType(type);
-            return result;
+                bool result = SchematizedMediaTypeFormatter.CanProcessType(type);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                this.Monitor.Inform(new InformationNotification(
+                    $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(CanWriteType)} finished",
+                    $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.ToString() ?? "none")}"));
+            }
         }
 
         private static async Task<string> ReadFromStream(Stream readStream)
         {
-            if (null == readStream)
-            {
-                throw new ArgumentNullException(nameof(readStream));
-            }
-
-            StreamReader reader = null;
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification(
+                $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(ReadFromStream)}(static) started",
+                $"readStreamNull: {readStream == null}"));
             try
             {
-                reader = new StreamReader(readStream, SchematizedMediaTypeFormatter.Encoding);
-                string result = await reader.ReadToEndAsync().ConfigureAwait(false);
-                return result;
+                if (null == readStream)
+                {
+                    throw new ArgumentNullException(nameof(readStream));
+                }
+
+                StreamReader reader = null;
+                try
+                {
+                    reader = new StreamReader(readStream, SchematizedMediaTypeFormatter.Encoding);
+                    string result = await reader.ReadToEndAsync().ConfigureAwait(false);
+                    return result;
+                }
+                finally
+                {
+                    if (reader != null)
+                    {
+                        reader.Close();
+                        reader = null;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                throw;
             }
             finally
             {
-                if (reader != null)
-                {
-                    reader.Close();
-                    reader = null;
-                }
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification(
+                    $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(ReadFromStream)}(static) finished",
+                    $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.ToString() ?? "none")}"));
             }
         }
 
         private async Task<object> ReadFromStream(Type type, Stream readStream, HttpContent content)
         {
-            if (null == type)
-            {
-                throw new ArgumentNullException(nameof(type));
-            }
-
-            if (null == readStream)
-            {
-                throw new ArgumentNullException(nameof(readStream));
-            }
-
-            if
-            (
-                    !typeof(IDictionary<string, object>).IsAssignableFrom(type)
-                && !typeof(Schematized).IsAssignableFrom(type)
-                && typeof(string) != type
-            )
-            {
-                throw new NotSupportedException(type.FullName);
-            }
-
-            string characters = await SchematizedMediaTypeFormatter.ReadFromStream(readStream).ConfigureAwait(false);
-            string information = string.Concat(SystemForCrossDomainIdentityManagementServiceResources.InformationRead, characters);
-            IInformationNotification notification =
-                InformationNotificationFactory.Instance.CreateNotification(
-                    information,
-                    null,
-                    ServiceNotificationIdentifiers.SchematizedMediaTypeFormatterReadFromStream);
-            this.Monitor.Inform(notification);
-
-            if
-            (
-                    string.Equals(
-                        content?.Headers?.ContentType?.MediaType,
-                        MediaTypes.JavaWebToken,
-                        StringComparison.Ordinal)
-            )
-            {
-                return characters;
-            }
-
-            Dictionary<string, object> json =
-                JsonFactory.Instance.Create(
-                    characters,
-                    this.DeserializingFactory.AcceptLargeObjects);
-            if (typeof(IDictionary<string, object>).IsAssignableFrom(type))
-            {
-                return json;
-            }
-
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            this.Monitor.Inform(new InformationNotification(
+                $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(ReadFromStream)}(instance) started",
+                $"type: {type?.FullName ?? "null"}, readStreamNull: {readStream == null}"));
             try
             {
-                Schematized result = this.DeserializingFactory.Create(json);
-                return result;
-            }
-            catch (ArgumentException)
-            {
-                return new HttpResponseException(HttpStatusCode.BadRequest);
-            }
-            catch (NotSupportedException)
-            {
-                return new HttpResponseException(HttpStatusCode.BadRequest);
-            }
+                if (null == type)
+                {
+                    throw new ArgumentNullException(nameof(type));
+                }
+
+                if (null == readStream)
+                {
+                    throw new ArgumentNullException(nameof(readStream));
+                }
+
+                if
+                (
+                        !typeof(IDictionary<string, object>).IsAssignableFrom(type)
+                    && !typeof(Schematized).IsAssignableFrom(type)
+                    && typeof(string) != type
+                )
+                {
+                    throw new NotSupportedException(type.FullName);
+                }
+
+                string characters = await SchematizedMediaTypeFormatter.ReadFromStream(readStream).ConfigureAwait(false);
+                string information = string.Concat(SystemForCrossDomainIdentityManagementServiceResources.InformationRead, characters);
+                IInformationNotification notification =
+                    InformationNotificationFactory.Instance.CreateNotification(
+                        information,
+                        null,
+                        ServiceNotificationIdentifiers.SchematizedMediaTypeFormatterReadFromStream);
+                this.Monitor.Inform(notification);
+
+                if
+                (
+                        string.Equals(
+                            content?.Headers?.ContentType?.MediaType,
+                            MediaTypes.JavaWebToken,
+                            StringComparison.Ordinal)
+                )
+                {
+                    return characters;
+                }
+
+                Dictionary<string, object> json =
+                    JsonFactory.Instance.Create(
+                        characters,
+                        this.DeserializingFactory.AcceptLargeObjects);
+                if (typeof(IDictionary<string, object>).IsAssignableFrom(type))
+                {
+                    return json;
+                }
+
+                try
+                {
+                    Schematized result = this.DeserializingFactory.Create(json);
+                    return result;
+                }
+                catch (ArgumentException)
+                {
+                    return new HttpResponseException(HttpStatusCode.BadRequest);
+                }
+                catch (NotSupportedException)
+                {
+                    return new HttpResponseException(HttpStatusCode.BadRequest);
+                }
 #pragma warning disable CA1031 // Do not catch general exception types
-            catch
-            {
-                return new HttpResponseException(HttpStatusCode.BadRequest);
-            }
+                catch
+                {
+                    return new HttpResponseException(HttpStatusCode.BadRequest);
+                }
 #pragma warning restore CA1031 // Do not catch general exception types
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                this.Monitor.Inform(new InformationNotification(
+                    $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(ReadFromStream)}(instance) finished",
+                    $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.ToString() ?? "none")}"));
+            }
         }
 
-        public override Task<object> ReadFromStreamAsync(
+        public override async Task<object> ReadFromStreamAsync(
             Type type,
             Stream readStream,
             HttpContent content,
             IFormatterLogger formatterLogger)
         {
-            if (null == type)
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            this.Monitor.Inform(new InformationNotification(
+                $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(ReadFromStreamAsync)} started",
+                $"type: {type?.FullName ?? "null"}, readStreamNull: {readStream == null}"));
+            try
             {
-                throw new ArgumentNullException(nameof(type));
-            }
+                if (null == type)
+                {
+                    throw new ArgumentNullException(nameof(type));
+                }
 
-            if (null == readStream)
+                if (null == readStream)
+                {
+                    throw new ArgumentNullException(nameof(readStream));
+                }
+
+                object result = await this.ReadFromStream(type, readStream, content).ConfigureAwait(false);
+                return result;
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentNullException(nameof(readStream));
+                caughtException = ex;
+                throw;
             }
-
-            Task<object> result = this.ReadFromStream(type, readStream, content);
-            return result;
+            finally
+            {
+                stopwatch.Stop();
+                this.Monitor.Inform(new InformationNotification(
+                    $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(ReadFromStreamAsync)} finished",
+                    $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.ToString() ?? "none")}"));
+            }
         }
 
-        public override Task<object> ReadFromStreamAsync(
+        public override async Task<object> ReadFromStreamAsync(
             Type type,
             Stream readStream,
             HttpContent content,
             IFormatterLogger formatterLogger,
             CancellationToken cancellationToken)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            this.Monitor.Inform(new InformationNotification(
+                $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(ReadFromStreamAsync)}(cancellable) started",
+                $"type: {type?.FullName ?? "null"}, readStreamNull: {readStream == null}"));
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
 
-            return this.ReadFromStreamAsync(type, readStream, content, formatterLogger);
+                object result = await this.ReadFromStreamAsync(type, readStream, content, formatterLogger).ConfigureAwait(false);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                this.Monitor.Inform(new InformationNotification(
+                    $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(ReadFromStreamAsync)}(cancellable) finished",
+                    $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.ToString() ?? "none")}"));
+            }
         }
 
         private async Task WriteToStream(
@@ -227,86 +394,125 @@ namespace Microsoft.SCIM
             Stream writeStream,
             Func<byte[], Task> writeFunction)
         {
-            if (null == type)
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            this.Monitor.Inform(new InformationNotification(
+                $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(WriteToStream)} started",
+                $"type: {type?.FullName ?? "null"}, valueNull: {value == null}, writeStreamNull: {writeStream == null}"));
+            try
             {
-                throw new ArgumentNullException(nameof(type));
-            }
-
-            if (null == value)
-            {
-                throw new ArgumentNullException(nameof(value));
-            }
-
-            if (null == writeStream)
-            {
-                throw new ArgumentNullException(nameof(writeStream));
-            }
-
-            string characters;
-            if (typeof(string) == type)
-            {
-                characters = (string)value;
-            }
-            else
-            {
-                IDictionary<string, object> json;
-                if (typeof(IDictionary<string, object>).IsAssignableFrom(type))
+                if (null == type)
                 {
-                    json = (IDictionary<string, object>)value;
-                    characters = JsonFactory.Instance.Create(json, this.DeserializingFactory.AcceptLargeObjects);
+                    throw new ArgumentNullException(nameof(type));
                 }
-                else if (typeof(Schematized).IsAssignableFrom(type))
+
+                if (null == value)
                 {
-                    Schematized schematized = (Schematized)value;
-                    json = schematized.ToJson();
-                    characters = JsonFactory.Instance.Create(json, this.DeserializingFactory.AcceptLargeObjects);
+                    throw new ArgumentNullException(nameof(value));
+                }
+
+                if (null == writeStream)
+                {
+                    throw new ArgumentNullException(nameof(writeStream));
+                }
+
+                string characters;
+                if (typeof(string) == type)
+                {
+                    characters = (string)value;
                 }
                 else
                 {
-                    throw new NotSupportedException(type.FullName);
+                    IDictionary<string, object> json;
+                    if (typeof(IDictionary<string, object>).IsAssignableFrom(type))
+                    {
+                        json = (IDictionary<string, object>)value;
+                        characters = JsonFactory.Instance.Create(json, this.DeserializingFactory.AcceptLargeObjects);
+                    }
+                    else if (typeof(Schematized).IsAssignableFrom(type))
+                    {
+                        Schematized schematized = (Schematized)value;
+                        json = schematized.ToJson();
+                        characters = JsonFactory.Instance.Create(json, this.DeserializingFactory.AcceptLargeObjects);
+                    }
+                    else
+                    {
+                        throw new NotSupportedException(type.FullName);
+                    }
                 }
+                string information =
+                    string.Concat(
+                        SystemForCrossDomainIdentityManagementServiceResources.InformationWrote,
+                        characters);
+                IInformationNotification notification =
+                    InformationNotificationFactory.Instance.CreateNotification(
+                        information,
+                        null,
+                        ServiceNotificationIdentifiers.SchematizedMediaTypeFormatterWroteToStream);
+                this.Monitor.Inform(notification);
+                byte[] bytes = SchematizedMediaTypeFormatter.Encoding.GetBytes(characters);
+                await writeFunction(bytes).ConfigureAwait(false);
+                writeStream.Flush();
             }
-            string information =
-                string.Concat(
-                    SystemForCrossDomainIdentityManagementServiceResources.InformationWrote,
-                    characters);
-            IInformationNotification notification =
-                InformationNotificationFactory.Instance.CreateNotification(
-                    information,
-                    null,
-                    ServiceNotificationIdentifiers.SchematizedMediaTypeFormatterWroteToStream);
-            this.Monitor.Inform(notification);
-            byte[] bytes = SchematizedMediaTypeFormatter.Encoding.GetBytes(characters);
-            await writeFunction(bytes).ConfigureAwait(false);
-            writeStream.Flush();
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                this.Monitor.Inform(new InformationNotification(
+                    $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(WriteToStream)} finished",
+                    $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.ToString() ?? "none")}"));
+            }
         }
 
-        public override Task WriteToStreamAsync(
+        public override async Task WriteToStreamAsync(
             Type type,
             object value,
             Stream writeStream,
             HttpContent content,
             TransportContext transportContext)
         {
-            if (null == type)
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            this.Monitor.Inform(new InformationNotification(
+                $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(WriteToStreamAsync)} started",
+                $"type: {type?.FullName ?? "null"}, writeStreamNull: {writeStream == null}"));
+            try
             {
-                throw new ArgumentNullException(nameof(type));
-            }
+                if (null == type)
+                {
+                    throw new ArgumentNullException(nameof(type));
+                }
 
-            if (null == writeStream)
+                if (null == writeStream)
+                {
+                    throw new ArgumentNullException(nameof(writeStream));
+                }
+
+                Func<byte[], Task> writeFunction =
+                    new Func<byte[], Task>(
+                        async (byte[] buffer) =>
+                            await writeStream.WriteAsync(buffer, 0, buffer.Length).ConfigureAwait(false));
+                await this.WriteToStream(type, value, writeStream, writeFunction).ConfigureAwait(false);
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentNullException(nameof(writeStream));
+                caughtException = ex;
+                throw;
             }
-
-            Func<byte[], Task> writeFunction =
-                new Func<byte[], Task>(
-                    async (byte[] buffer) =>
-                        await writeStream.WriteAsync(buffer, 0, buffer.Length).ConfigureAwait(false));
-            Task result = this.WriteToStream(type, value, writeStream, writeFunction);
-            return result;
+            finally
+            {
+                stopwatch.Stop();
+                this.Monitor.Inform(new InformationNotification(
+                    $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(WriteToStreamAsync)} finished",
+                    $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.ToString() ?? "none")}"));
+            }
         }
 
-        public override Task WriteToStreamAsync(
+        public override async Task WriteToStreamAsync(
             Type type,
             object value,
             Stream writeStream,
@@ -314,24 +520,43 @@ namespace Microsoft.SCIM
             TransportContext transportContext,
             CancellationToken cancellationToken)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (null == type)
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            this.Monitor.Inform(new InformationNotification(
+                $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(WriteToStreamAsync)}(cancellable) started",
+                $"type: {type?.FullName ?? "null"}, writeStreamNull: {writeStream == null}"));
+            try
             {
-                throw new ArgumentNullException(nameof(type));
-            }
+                cancellationToken.ThrowIfCancellationRequested();
 
-            if (null == writeStream)
+                if (null == type)
+                {
+                    throw new ArgumentNullException(nameof(type));
+                }
+
+                if (null == writeStream)
+                {
+                    throw new ArgumentNullException(nameof(writeStream));
+                }
+
+                Func<byte[], Task> writeFunction =
+                    new Func<byte[], Task>(
+                        async (byte[] buffer) =>
+                            await writeStream.WriteAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false));
+                await this.WriteToStream(type, value, writeStream, writeFunction).ConfigureAwait(false);
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentNullException(nameof(writeStream));
+                caughtException = ex;
+                throw;
             }
-
-            Func<byte[], Task> writeFunction =
-                new Func<byte[], Task>(
-                    async (byte[] buffer) =>
-                        await writeStream.WriteAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false));
-            Task result = this.WriteToStream(type, value, writeStream, writeFunction);
-            return result;
+            finally
+            {
+                stopwatch.Stop();
+                this.Monitor.Inform(new InformationNotification(
+                    $"{nameof(SchematizedMediaTypeFormatter)}.{nameof(WriteToStreamAsync)}(cancellable) finished",
+                    $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.ToString() ?? "none")}"));
+            }
         }
     }
 }

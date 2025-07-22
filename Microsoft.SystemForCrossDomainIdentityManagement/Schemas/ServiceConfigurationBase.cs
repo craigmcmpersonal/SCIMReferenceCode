@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -8,6 +8,7 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Linq;
     using System.Runtime.Serialization;
+    using System.Diagnostics;
 
     [DataContract]
     public abstract class ServiceConfigurationBase : Schematized
@@ -20,8 +21,32 @@ namespace Microsoft.SCIM
 
         protected ServiceConfigurationBase()
         {
-            this.OnInitialization();
-            this.OnInitialized();
+            // Begin logging for constructor
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            Exception __exception = null;
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification("Begin execution of ServiceConfigurationBase constructor."));
+            try
+            {
+                this.OnInitialization();
+                this.OnInitialized();
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of ServiceConfigurationBase constructor in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         public IReadOnlyCollection<AuthenticationScheme> AuthenticationSchemes
@@ -83,36 +108,60 @@ namespace Microsoft.SCIM
 
         public void AddAuthenticationScheme(AuthenticationScheme authenticationScheme)
         {
-            if (null == authenticationScheme)
+            // Begin logging for AddAuthenticationScheme
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            Exception __exception = null;
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of AddAuthenticationScheme with authenticationScheme={(authenticationScheme == null ? "null" : authenticationScheme.Name)}."));
+            try
             {
-                throw new ArgumentNullException(nameof(authenticationScheme));
-            }
-
-            if (string.IsNullOrWhiteSpace(authenticationScheme.Name))
-            {
-                throw new ArgumentException(
-                    SystemForCrossDomainIdentityManagementSchemasResources.ExceptionUnnamedAuthenticationScheme);
-            }
-
-            Func<bool> containsFunction =
-                new Func<bool>(
-                        () =>
-                            this
-                            .authenticationSchemes
-                            .Any(
-                                (AuthenticationScheme item) =>
-                                    string.Equals(item.Name, authenticationScheme.Name, StringComparison.OrdinalIgnoreCase)));
-
-
-            if (!containsFunction())
-            {
-                lock (this.thisLock)
+                if (null == authenticationScheme)
                 {
-                    if (!containsFunction())
+                    throw new ArgumentNullException(nameof(authenticationScheme));
+                }
+
+                if (string.IsNullOrWhiteSpace(authenticationScheme.Name))
+                {
+                    throw new ArgumentException(
+                        SystemForCrossDomainIdentityManagementSchemasResources.ExceptionUnnamedAuthenticationScheme);
+                }
+
+                Func<bool> containsFunction =
+                    new Func<bool>(
+                            () =>
+                                this
+                                .authenticationSchemes
+                                .Any(
+                                    (AuthenticationScheme item) =>
+                                        string.Equals(item.Name, authenticationScheme.Name, StringComparison.OrdinalIgnoreCase)));
+
+
+                if (!containsFunction())
+                {
+                    lock (this.thisLock)
                     {
-                        this.authenticationSchemes.Add(authenticationScheme);
+                        if (!containsFunction())
+                        {
+                            this.authenticationSchemes.Add(authenticationScheme);
+                        }
                     }
                 }
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of AddAuthenticationScheme in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
             }
         }
 
@@ -130,8 +179,32 @@ namespace Microsoft.SCIM
 
         private void OnInitialization()
         {
-            this.thisLock = new object();
-            this.authenticationSchemes = new List<AuthenticationScheme>();
+            // Begin logging for OnInitialization
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            Exception __exception = null;
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification("Begin execution of OnInitialization."));
+            try
+            {
+                this.thisLock = new object();
+                this.authenticationSchemes = new List<AuthenticationScheme>();
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of OnInitialization in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         private void OnInitialized()

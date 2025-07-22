@@ -3,6 +3,7 @@
 namespace Microsoft.SCIM
 {
     using System;
+    using System.Diagnostics;
     using System.Net;
     using System.Net.Http;
     using System.Web.Http;
@@ -23,6 +24,23 @@ namespace Microsoft.SCIM
         {
             string correlationIdentifier = null;
 
+            // -------------------------------------------------------------------
+            // BEGIN automatic instrumentation (added by code transformation)
+            // -------------------------------------------------------------------
+            Stopwatch executionTimer = Stopwatch.StartNew();
+            bool exceptionOccurred = false;
+            string exceptionDetail = null;
+
+            if (this.TryGetMonitor(out IMonitor entryMonitor))
+            {
+                var entryNotification = InformationNotificationFactory.Instance.CreateNotification(
+                    "Begin execution of ServiceProviderConfigurationController.Get().");
+                entryMonitor.Inform(entryNotification);
+            }
+            // -------------------------------------------------------------------
+            // END automatic instrumentation (entry)
+            // -------------------------------------------------------------------
+
             try
             {
                 HttpRequestMessage request = this.ConvertRequest();
@@ -42,6 +60,9 @@ namespace Microsoft.SCIM
             }
             catch (ArgumentException argumentException)
             {
+                exceptionOccurred = true;
+                exceptionDetail = argumentException.ToString();
+
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -56,6 +77,9 @@ namespace Microsoft.SCIM
             }
             catch (NotImplementedException notImplementedException)
             {
+                exceptionOccurred = true;
+                exceptionDetail = notImplementedException.ToString();
+
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -70,6 +94,9 @@ namespace Microsoft.SCIM
             }
             catch (NotSupportedException notSupportedException)
             {
+                exceptionOccurred = true;
+                exceptionDetail = notSupportedException.ToString();
+
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -84,6 +111,9 @@ namespace Microsoft.SCIM
             }
             catch (Exception exception)
             {
+                exceptionOccurred = true;
+                exceptionDetail = exception.ToString();
+
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -95,6 +125,23 @@ namespace Microsoft.SCIM
                 }
 
                 throw;
+            }
+            finally
+            {
+                executionTimer.Stop();
+
+                if (this.TryGetMonitor(out IMonitor exitMonitor))
+                {
+                    string completionMessage =
+                        $"Completed execution of ServiceProviderConfigurationController.Get(). Duration: {executionTimer.Elapsed}. ExceptionOccurred: {exceptionOccurred}.";
+                    if (exceptionOccurred && !string.IsNullOrWhiteSpace(exceptionDetail))
+                    {
+                        completionMessage += $" Exception Detail: {exceptionDetail}";
+                    }
+
+                    var completionNotification = InformationNotificationFactory.Instance.CreateNotification(completionMessage);
+                    exitMonitor.Inform(completionNotification);
+                }
             }
         }
     }

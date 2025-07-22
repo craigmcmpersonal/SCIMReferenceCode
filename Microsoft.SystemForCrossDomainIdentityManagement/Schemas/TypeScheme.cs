@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -8,6 +8,7 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Linq;
     using System.Runtime.Serialization;
+    using System.Diagnostics;
 
     [DataContract]
     public sealed class TypeScheme : Resource
@@ -19,14 +20,37 @@ namespace Microsoft.SCIM
 
         public TypeScheme()
         {
-            this.OnInitialization();
-            this.OnInitialized();
-            this.AddSchema(SchemaIdentifiers.Core2Schema);
-            this.Metadata =
-                new Core2Metadata()
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(TypeScheme)} constructor."));
+            Exception __exception = null;
+            try
+            {
+                this.OnInitialization();
+                this.OnInitialized();
+                this.AddSchema(SchemaIdentifiers.Core2Schema);
+                this.Metadata =
+                    new Core2Metadata()
+                    {
+                        ResourceType = Types.Schema
+                    };
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(TypeScheme)} constructor in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
                 {
-                    ResourceType = Types.Schema
-                };
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         [DataMember(Name = AttributeNames.Attributes, Order = 0)]
@@ -55,30 +79,53 @@ namespace Microsoft.SCIM
 
         public void AddAttribute(AttributeScheme attribute)
         {
-            if (null == attribute)
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(AddAttribute)} with parameter attribute.Name={attribute?.Name}."));
+            Exception __exception = null;
+            try
             {
-                throw new ArgumentNullException(nameof(attribute));
-            }
-
-            Func<bool> containsFunction =
-                new Func<bool>(
-                        () =>
-                            this
-                            .attributes
-                            .Any(
-                                (AttributeScheme item) =>
-                                    string.Equals(item.Name, attribute.Name, StringComparison.OrdinalIgnoreCase)));
-
-
-            if (!containsFunction())
-            {
-                lock (this.thisLock)
+                if (null == attribute)
                 {
-                    if (!containsFunction())
+                    throw new ArgumentNullException(nameof(attribute));
+                }
+
+                Func<bool> containsFunction =
+                    new Func<bool>(
+                            () =>
+                                this
+                                .attributes
+                                .Any(
+                                    (AttributeScheme item) =>
+                                        string.Equals(item.Name, attribute.Name, StringComparison.OrdinalIgnoreCase)));
+
+
+                if (!containsFunction())
+                {
+                    lock (this.thisLock)
                     {
-                        this.attributes.Add(attribute);
+                        if (!containsFunction())
+                        {
+                            this.attributes.Add(attribute);
+                        }
                     }
                 }
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(AddAttribute)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
             }
         }
 
@@ -96,8 +143,31 @@ namespace Microsoft.SCIM
 
         private void OnInitialization()
         {
-            this.thisLock = new object();
-            this.attributes = new List<AttributeScheme>();
+            var __monitor = new ConsoleMonitor();
+            var __stopwatch = Stopwatch.StartNew();
+            __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification($"Begin execution of {nameof(OnInitialization)}."));
+            Exception __exception = null;
+            try
+            {
+                this.thisLock = new object();
+                this.attributes = new List<AttributeScheme>();
+            }
+            catch (Exception ex)
+            {
+                __exception = ex;
+                __monitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                __stopwatch.Stop();
+                string __message = $"Finished execution of {nameof(OnInitialization)} in {__stopwatch.Elapsed.TotalMilliseconds} ms. ExceptionOccurred={(__exception != null)}";
+                if (__exception != null)
+                {
+                    __message += $", Exception: {__exception.Message}";
+                }
+                __monitor.Inform(InformationNotificationFactory.Instance.CreateNotification(__message));
+            }
         }
 
         private void OnInitialized()

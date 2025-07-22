@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -9,9 +9,13 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Linq;
     using System.Net;
+    using System.Diagnostics;
 
     internal class BulkUpdateOperationState : BulkOperationStateBase<IPatch>, IBulkUpdateOperationState
     {
+        // Static monitor instance so this non-DI class can still emit logs
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
+
         private readonly List<IBulkCreationOperationContext> dependencies;
         private readonly IReadOnlyCollection<IBulkCreationOperationContext> dependenciesWrapper;
 
@@ -21,8 +25,30 @@ namespace Microsoft.SCIM
             IBulkOperationContext<IPatch> context)
             : base(request, operation, context)
         {
-            this.dependencies = new List<IBulkCreationOperationContext>();
-            this.dependenciesWrapper = this.dependencies.AsReadOnly();
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                InformationNotificationFactory.Instance.CreateNotification(
+                    $"Entering {nameof(BulkUpdateOperationState)} constructor. request: {request?.ToString() ?? "null"}, operation: {operation?.Identifier ?? "null"}, context: {context?.ToString() ?? "null"}"));
+            try
+            {
+                this.dependencies = new List<IBulkCreationOperationContext>();
+                this.dependenciesWrapper = this.dependencies.AsReadOnly();
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                string exitMessage = caughtException == null
+                    ? $"Exiting {nameof(BulkUpdateOperationState)} constructor successfully in {stopwatch.Elapsed.TotalMilliseconds} ms."
+                    : $"Exiting {nameof(BulkUpdateOperationState)} constructor with exception {caughtException.GetType().Name} in {stopwatch.Elapsed.TotalMilliseconds} ms.";
+                StaticMonitor.Inform(InformationNotificationFactory.Instance.CreateNotification(exitMessage));
+            }
         }
 
         public BulkUpdateOperationState(
@@ -32,7 +58,29 @@ namespace Microsoft.SCIM
             IBulkCreationOperationContext parent)
             : this(request, operation, context)
         {
-            this.Parent = parent ?? throw new ArgumentNullException(nameof(parent));
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                InformationNotificationFactory.Instance.CreateNotification(
+                    $"Entering {nameof(BulkUpdateOperationState)} constructor (with parent). request: {request?.ToString() ?? "null"}, operation: {operation?.Identifier ?? "null"}, context: {context?.ToString() ?? "null"}, parent: {parent?.ToString() ?? "null"}"));
+            try
+            {
+                this.Parent = parent ?? throw new ArgumentNullException(nameof(parent));
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                string exitMessage = caughtException == null
+                    ? $"Exiting {nameof(BulkUpdateOperationState)} constructor (with parent) successfully in {stopwatch.Elapsed.TotalMilliseconds} ms."
+                    : $"Exiting {nameof(BulkUpdateOperationState)} constructor (with parent) with exception {caughtException.GetType().Name} in {stopwatch.Elapsed.TotalMilliseconds} ms.";
+                StaticMonitor.Inform(InformationNotificationFactory.Instance.CreateNotification(exitMessage));
+            }
         }
 
         public IReadOnlyCollection<IBulkCreationOperationContext> Dependencies => this.dependenciesWrapper;
@@ -45,187 +93,275 @@ namespace Microsoft.SCIM
 
         public void AddDependency(IBulkCreationOperationContext dependency)
         {
-            if (null == dependency)
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                InformationNotificationFactory.Instance.CreateNotification(
+                    $"Entering {nameof(BulkUpdateOperationState)}.{nameof(AddDependency)}. dependency: {dependency?.ToString() ?? "null"}"));
+            try
             {
-                throw new ArgumentNullException(nameof(dependency));
-            }
+                if (null == dependency)
+                {
+                    throw new ArgumentNullException(nameof(dependency));
+                }
 
-            if (this.Context.State != this.Context.ReceivedState)
+                if (this.Context.State != this.Context.ReceivedState)
+                {
+                    throw new InvalidOperationException(
+                        SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidState);
+                }
+
+                this.dependencies.Add(dependency);
+            }
+            catch (Exception ex)
             {
-                throw new InvalidOperationException(
-                    SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidState);
+                caughtException = ex;
+                StaticMonitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
             }
-
-            this.dependencies.Add(dependency);
+            finally
+            {
+                stopwatch.Stop();
+                string exitMessage = caughtException == null
+                    ? $"Exiting {nameof(BulkUpdateOperationState)}.{nameof(AddDependency)} successfully in {stopwatch.Elapsed.TotalMilliseconds} ms."
+                    : $"Exiting {nameof(BulkUpdateOperationState)}.{nameof(AddDependency)} with exception {caughtException.GetType().Name} in {stopwatch.Elapsed.TotalMilliseconds} ms.";
+                StaticMonitor.Inform(InformationNotificationFactory.Instance.CreateNotification(exitMessage));
+            }
         }
 
         public override void Complete(BulkResponseOperation response)
         {
-            if (null == response)
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                InformationNotificationFactory.Instance.CreateNotification(
+                    $"Entering {nameof(BulkUpdateOperationState)}.{nameof(Complete)}. response: {response?.ToString() ?? "null"}"));
+            try
             {
-                throw new ArgumentNullException(nameof(response));
-            }
-
-            if (this.Context.State != this.Context.ReceivedState && this.Context.State != this.Context.PreparedState)
-            {
-                throw new InvalidOperationException(
-                    SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidStateTransition);
-            }
-
-            IBulkOperationState<IPatch> completionState;
-            if (response.Response is ErrorResponse)
-            {
-                completionState = this.Context.FaultedState;
-            }
-            else
-            {
-                completionState = this.Context.ProcessedState;
-            }
-
-            if (this == completionState)
-            {
-                this.Response = response;
-                this.Context.State = this;
-
-                if (this.Parent != null)
+                if (null == response)
                 {
-                    this.Parent.Complete(response);
+                    throw new ArgumentNullException(nameof(response));
+                }
+
+                if (this.Context.State != this.Context.ReceivedState && this.Context.State != this.Context.PreparedState)
+                {
+                    throw new InvalidOperationException(
+                        SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidStateTransition);
+                }
+
+                IBulkOperationState<IPatch> completionState;
+                if (response.Response is ErrorResponse)
+                {
+                    completionState = this.Context.FaultedState;
+                }
+                else
+                {
+                    completionState = this.Context.ProcessedState;
+                }
+
+                if (this == completionState)
+                {
+                    this.Response = response;
+                    this.Context.State = this;
+
+                    if (this.Parent != null)
+                    {
+                        this.Parent.Complete(response);
+                    }
+                }
+                else
+                {
+                    completionState.Complete(response);
                 }
             }
-            else
+            catch (Exception ex)
             {
-                completionState.Complete(response);
+                caughtException = ex;
+                StaticMonitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                string exitMessage = caughtException == null
+                    ? $"Exiting {nameof(BulkUpdateOperationState)}.{nameof(Complete)} successfully in {stopwatch.Elapsed.TotalMilliseconds} ms."
+                    : $"Exiting {nameof(BulkUpdateOperationState)}.{nameof(Complete)} with exception {caughtException.GetType().Name} in {stopwatch.Elapsed.TotalMilliseconds} ms.";
+                StaticMonitor.Inform(InformationNotificationFactory.Instance.CreateNotification(exitMessage));
             }
         }
 
         private void Fault(HttpStatusCode statusCode, ErrorType? errorType = null)
         {
-            ErrorResponse error =
-                        new ErrorResponse()
-                        {
-                            Status = statusCode
-                        };
-            if (errorType.HasValue)
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                InformationNotificationFactory.Instance.CreateNotification(
+                    $"Entering {nameof(BulkUpdateOperationState)}.{nameof(Fault)}. statusCode: {statusCode}, errorType: {errorType?.ToString() ?? "null"}"));
+            try
             {
-                error.ErrorType = errorType.Value;
-            }
-            BulkResponseOperation response =
-                new BulkResponseOperation(this.Operation.Identifier)
+                ErrorResponse error =
+                            new ErrorResponse()
+                            {
+                                Status = statusCode
+                            };
+                if (errorType.HasValue)
                 {
-                    Response = error
-                };
-            this.Complete(response);
+                    error.ErrorType = errorType.Value;
+                }
+                BulkResponseOperation response =
+                    new BulkResponseOperation(this.Operation.Identifier)
+                    {
+                        Response = error
+                    };
+                this.Complete(response);
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                string exitMessage = caughtException == null
+                    ? $"Exiting {nameof(BulkUpdateOperationState)}.{nameof(Fault)} successfully in {stopwatch.Elapsed.TotalMilliseconds} ms."
+                    : $"Exiting {nameof(BulkUpdateOperationState)}.{nameof(Fault)} with exception {caughtException.GetType().Name} in {stopwatch.Elapsed.TotalMilliseconds} ms.";
+                StaticMonitor.Inform(InformationNotificationFactory.Instance.CreateNotification(exitMessage));
+            }
         }
 
         public override bool TryPrepareRequest(out IRequest<IPatch> request)
         {
-            request = null;
-
-            PatchRequest2 patchRequest;
-            switch (this.Operation.Data)
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                InformationNotificationFactory.Instance.CreateNotification(
+                    $"Entering {nameof(BulkUpdateOperationState)}.{nameof(TryPrepareRequest)}."));
+            try
             {
-                case PatchRequest2 patchrequest2:
-                    patchRequest = patchrequest2;
-                    break;
-                default:
-                    dynamic operationDataJson = JsonConvert.DeserializeObject(Operation.Data.ToString());
-                    IReadOnlyCollection<PatchOperation2Combined> patchOperations =
-                        operationDataJson.Operations.ToObject<List<PatchOperation2Combined>>();
-                    patchRequest = new PatchRequest2(patchOperations);
-                    break;
-            }
-            IPatch patch =
-                new Patch()
-                {
-                    PatchRequest = patchRequest
-                };
-            IRequest<IPatch> requestBuffer =
-                new UpdateRequest(
-                    this.BulkRequest.Request,
-                    patch,
-                    this.BulkRequest.CorrelationIdentifier,
-                    this.BulkRequest.Extensions);
+                request = null;
 
-            Uri resourceIdentifier;
-            if (this.Parent != null)
-            {
-                if (null == this.Parent.Response || null == this.Parent.Response.Location)
+                PatchRequest2 patchRequest;
+                switch (this.Operation.Data)
                 {
-                    this.Fault(HttpStatusCode.NotFound, ErrorType.noTarget);
-                    return false;
+                    case PatchRequest2 patchrequest2:
+                        patchRequest = patchrequest2;
+                        break;
+                    default:
+                        dynamic operationDataJson = JsonConvert.DeserializeObject(Operation.Data.ToString());
+                        IReadOnlyCollection<PatchOperation2Combined> patchOperations =
+                            operationDataJson.Operations.ToObject<List<PatchOperation2Combined>>();
+                        patchRequest = new PatchRequest2(patchOperations);
+                        break;
                 }
+                IPatch patch =
+                    new Patch()
+                    {
+                        PatchRequest = patchRequest
+                    };
+                IRequest<IPatch> requestBuffer =
+                    new UpdateRequest(
+                        this.BulkRequest.Request,
+                        patch,
+                        this.BulkRequest.CorrelationIdentifier,
+                        this.BulkRequest.Extensions);
 
-                resourceIdentifier = this.Parent.Response.Location;
-            }
-            else
-            {
-                if (null == this.BulkRequest || null == this.BulkRequest.BaseResourceIdentifier)
+                Uri resourceIdentifier;
+                if (this.Parent != null)
                 {
-                    throw new InvalidOperationException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidState);
-                }
-
-                if (null == this.Operation.Path)
-                {
-                    this.Fault(HttpStatusCode.BadRequest);
-                    return false;
-                }
-
-                resourceIdentifier = new Uri(this.BulkRequest.BaseResourceIdentifier, this.Operation.Path);
-            }
-
-            if
-            (
-                !UniformResourceIdentifier.TryParse(resourceIdentifier, this.BulkRequest.Extensions,
-                out IUniformResourceIdentifier parsedIdentifier) || null == parsedIdentifier
-                || null == parsedIdentifier.Identifier
-            )
-            {
-                this.Fault(HttpStatusCode.BadRequest);
-                return false;
-            }
-
-            requestBuffer.Payload.ResourceIdentifier = parsedIdentifier.Identifier;
-
-            if (this.Dependencies.Any())
-            {
-                foreach (IBulkCreationOperationContext dependency in this.Dependencies)
-                {
-                    if
-                    (
-                            null == dependency.Response
-                        || null == dependency.Response.Location
-                        || !UniformResourceIdentifier.TryParse(
-                                dependency.Response.Location,
-                                this.BulkRequest.Extensions,
-                                out IUniformResourceIdentifier dependentResourceIdentifier)
-                        || null == dependentResourceIdentifier.Identifier
-                        || string.IsNullOrWhiteSpace(dependentResourceIdentifier.Identifier.Identifier)
-                    )
+                    if (null == this.Parent.Response || null == this.Parent.Response.Location)
                     {
                         this.Fault(HttpStatusCode.NotFound, ErrorType.noTarget);
                         return false;
                     }
 
-                    if
-                    (
-                        !patchRequest.TryFindReference(
-                            dependency.Operation.Identifier,
-                            out IReadOnlyCollection<OperationValue> references)
-                    )
+                    resourceIdentifier = this.Parent.Response.Location;
+                }
+                else
+                {
+                    if (null == this.BulkRequest || null == this.BulkRequest.BaseResourceIdentifier)
                     {
-                        this.Fault(HttpStatusCode.InternalServerError);
+                        throw new InvalidOperationException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidState);
+                    }
+
+                    if (null == this.Operation.Path)
+                    {
+                        this.Fault(HttpStatusCode.BadRequest);
                         return false;
                     }
 
-                    foreach (OperationValue value in references)
+                    resourceIdentifier = new Uri(this.BulkRequest.BaseResourceIdentifier, this.Operation.Path);
+                }
+
+                if
+                (
+                    !UniformResourceIdentifier.TryParse(resourceIdentifier, this.BulkRequest.Extensions,
+                    out IUniformResourceIdentifier parsedIdentifier) || null == parsedIdentifier
+                    || null == parsedIdentifier.Identifier
+                )
+                {
+                    this.Fault(HttpStatusCode.BadRequest);
+                    return false;
+                }
+
+                requestBuffer.Payload.ResourceIdentifier = parsedIdentifier.Identifier;
+
+                if (this.Dependencies.Any())
+                {
+                    foreach (IBulkCreationOperationContext dependency in this.Dependencies)
                     {
-                        value.Value = dependentResourceIdentifier.Identifier.Identifier;
+                        if
+                        (
+                                null == dependency.Response
+                            || null == dependency.Response.Location
+                            || !UniformResourceIdentifier.TryParse(
+                                    dependency.Response.Location,
+                                    this.BulkRequest.Extensions,
+                                    out IUniformResourceIdentifier dependentResourceIdentifier)
+                            || null == dependentResourceIdentifier.Identifier
+                            || string.IsNullOrWhiteSpace(dependentResourceIdentifier.Identifier.Identifier)
+                        )
+                        {
+                            this.Fault(HttpStatusCode.NotFound, ErrorType.noTarget);
+                            return false;
+                        }
+
+                        if
+                        (
+                            !patchRequest.TryFindReference(
+                                dependency.Operation.Identifier,
+                                out IReadOnlyCollection<OperationValue> references)
+                        )
+                        {
+                            this.Fault(HttpStatusCode.InternalServerError);
+                            return false;
+                        }
+
+                        foreach (OperationValue value in references)
+                        {
+                            value.Value = dependentResourceIdentifier.Identifier.Identifier;
+                        }
                     }
                 }
-            }
 
-            request = requestBuffer;
-            return true;
+                request = requestBuffer;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(ExceptionNotificationFactory.Instance.CreateNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                string exitMessage = caughtException == null
+                    ? $"Exiting {nameof(BulkUpdateOperationState)}.{nameof(TryPrepareRequest)} successfully in {stopwatch.Elapsed.TotalMilliseconds} ms."
+                    : $"Exiting {nameof(BulkUpdateOperationState)}.{nameof(TryPrepareRequest)} with exception {caughtException.GetType().Name} in {stopwatch.Elapsed.TotalMilliseconds} ms.";
+                StaticMonitor.Inform(InformationNotificationFactory.Instance.CreateNotification(exitMessage));
+            }
         }
     }
 }

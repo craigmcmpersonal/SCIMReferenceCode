@@ -11,6 +11,7 @@ namespace Microsoft.SCIM
     using System.Web.Http;
     using Microsoft.AspNetCore.Mvc;
     using Microsoft.AspNetCore.Mvc.WebApiCompatShim;
+    using System.Diagnostics; // Added for high-resolution timing
 
     public abstract class ControllerTemplate : ControllerBase
     {
@@ -29,33 +30,99 @@ namespace Microsoft.SCIM
 
         protected virtual void ConfigureResponse(Resource resource)
         {
-            this.Response.ContentType = ProtocolConstants.ContentType;
-            this.Response.StatusCode = (int)HttpStatusCode.Created;
-
-            if (null == this.Response.Headers)
+            // --- Entry logging and timing setup ---
+            Stopwatch _sw = null;
+            bool _exceptionOccurred = false;
+            string _exceptionDetails = string.Empty;
+            if (this.monitor != null)
             {
-                return;
+                var _start = InformationNotificationFactory.Instance.CreateNotification($"Starting ConfigureResponse for resource type {resource?.GetType().Name}.");
+                this.monitor.Inform(_start);
             }
+            _sw = Stopwatch.StartNew();
+            // --------------------------------------
 
-            if (!this.Response.Headers.ContainsKey(ControllerTemplate.HeaderKeyContentType))
+            try
             {
-                this.Response.Headers.Add(ControllerTemplate.HeaderKeyContentType, ProtocolConstants.ContentType);
+                this.Response.ContentType = ProtocolConstants.ContentType;
+                this.Response.StatusCode = (int)HttpStatusCode.Created;
+
+                if (null == this.Response.Headers)
+                {
+                    return;
+                }
+
+                if (!this.Response.Headers.ContainsKey(ControllerTemplate.HeaderKeyContentType))
+                {
+                    this.Response.Headers.Add(ControllerTemplate.HeaderKeyContentType, ProtocolConstants.ContentType);
+                }
+
+                Uri baseResourceIdentifier = this.ConvertRequest().GetBaseResourceIdentifier();
+                Uri resourceIdentifier = resource.GetResourceIdentifier(baseResourceIdentifier);
+                string resourceLocation = resourceIdentifier.AbsoluteUri;
+                if (!this.Response.Headers.ContainsKey(ControllerTemplate.HeaderKeyLocation))
+                {
+                    this.Response.Headers.Add(ControllerTemplate.HeaderKeyLocation, resourceLocation);
+                }
             }
-
-            Uri baseResourceIdentifier = this.ConvertRequest().GetBaseResourceIdentifier();
-            Uri resourceIdentifier = resource.GetResourceIdentifier(baseResourceIdentifier);
-            string resourceLocation = resourceIdentifier.AbsoluteUri;
-            if (!this.Response.Headers.ContainsKey(ControllerTemplate.HeaderKeyLocation))
+            catch (Exception ex)
             {
-                this.Response.Headers.Add(ControllerTemplate.HeaderKeyLocation, resourceLocation);
+                _exceptionOccurred = true;
+                _exceptionDetails = ex.ToString();
+                throw;
+            }
+            finally
+            {
+                _sw?.Stop();
+                if (this.monitor != null)
+                {
+                    string _msg = _exceptionOccurred ?
+                        $"Finished ConfigureResponse with ERROR in {_sw?.Elapsed.TotalMilliseconds} ms. Details: {_exceptionDetails}" :
+                        $"Finished ConfigureResponse successfully in {_sw?.Elapsed.TotalMilliseconds} ms.";
+                    var _end = InformationNotificationFactory.Instance.CreateNotification(_msg);
+                    this.monitor.Inform(_end);
+                }
             }
         }
 
         protected HttpRequestMessage ConvertRequest()
         {
-            HttpRequestMessageFeature hreqmf = new HttpRequestMessageFeature(this.HttpContext);
-            HttpRequestMessage result = hreqmf.HttpRequestMessage;
-            return result;
+            // --- Entry logging and timing setup ---
+            Stopwatch _sw = null;
+            bool _exceptionOccurred = false;
+            string _exceptionDetails = string.Empty;
+            if (this.monitor != null)
+            {
+                var _start = InformationNotificationFactory.Instance.CreateNotification("Starting ConvertRequest.");
+                this.monitor.Inform(_start);
+            }
+            _sw = Stopwatch.StartNew();
+            // --------------------------------------
+
+            try
+            {
+                HttpRequestMessageFeature hreqmf = new HttpRequestMessageFeature(this.HttpContext);
+                HttpRequestMessage result = hreqmf.HttpRequestMessage;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                _exceptionOccurred = true;
+                _exceptionDetails = ex.ToString();
+                throw;
+            }
+            finally
+            {
+                _sw?.Stop();
+                if (this.monitor != null)
+                {
+                    string _msg = _exceptionOccurred ?
+                        $"Finished ConvertRequest with ERROR in {_sw?.Elapsed.TotalMilliseconds} ms. Details: {_exceptionDetails}" :
+                        $"Finished ConvertRequest successfully in {_sw?.Elapsed.TotalMilliseconds} ms.";
+                    var _end = InformationNotificationFactory.Instance.CreateNotification(_msg);
+                    this.monitor.Inform(_end);
+                }
+            }
         }
 
         protected ObjectResult ScimError(HttpStatusCode httpStatusCode, string message)
@@ -65,13 +132,46 @@ namespace Microsoft.SCIM
 
         protected virtual bool TryGetMonitor(out IMonitor monitor)
         {
-            monitor = this.monitor;
-            if (null == monitor)
+            // --- Entry logging and timing setup ---
+            Stopwatch _sw = null;
+            bool _exceptionOccurred = false;
+            string _exceptionDetails = string.Empty;
+            if (this.monitor != null)
             {
-                return false;
+                var _start = InformationNotificationFactory.Instance.CreateNotification("Starting TryGetMonitor.");
+                this.monitor.Inform(_start);
             }
+            _sw = Stopwatch.StartNew();
+            // --------------------------------------
 
-            return true;
+            try
+            {
+                monitor = this.monitor;
+                if (null == monitor)
+                {
+                    return false;
+                }
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _exceptionOccurred = true;
+                _exceptionDetails = ex.ToString();
+                throw;
+            }
+            finally
+            {
+                _sw?.Stop();
+                if (this.monitor != null)
+                {
+                    string _msg = _exceptionOccurred ?
+                        $"Finished TryGetMonitor with ERROR in {_sw?.Elapsed.TotalMilliseconds} ms. Details: {_exceptionDetails}" :
+                        $"Finished TryGetMonitor successfully in {_sw?.Elapsed.TotalMilliseconds} ms.";
+                    var _end = InformationNotificationFactory.Instance.CreateNotification(_msg);
+                    this.monitor.Inform(_end);
+                }
+            }
         }
     }
 
@@ -86,14 +186,59 @@ namespace Microsoft.SCIM
 
         protected virtual IProviderAdapter<T> AdaptProvider()
         {
-            IProviderAdapter<T> result = this.AdaptProvider(this.provider);
-            return result;
+            // --- Entry logging and timing setup ---
+            Stopwatch _sw = null;
+            bool _exceptionOccurred = false;
+            string _exceptionDetails = string.Empty;
+            if (this.monitor != null)
+            {
+                var _start = InformationNotificationFactory.Instance.CreateNotification("Starting AdaptProvider (parameterless).");
+                this.monitor.Inform(_start);
+            }
+            _sw = Stopwatch.StartNew();
+            // --------------------------------------
+
+            try
+            {
+                IProviderAdapter<T> result = this.AdaptProvider(this.provider);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                _exceptionOccurred = true;
+                _exceptionDetails = ex.ToString();
+                throw;
+            }
+            finally
+            {
+                _sw?.Stop();
+                if (this.monitor != null)
+                {
+                    string _msg = _exceptionOccurred ?
+                        $"Finished AdaptProvider (parameterless) with ERROR in {_sw?.Elapsed.TotalMilliseconds} ms. Details: {_exceptionDetails}" :
+                        $"Finished AdaptProvider (parameterless) successfully in {_sw?.Elapsed.TotalMilliseconds} ms.";
+                    var _end = InformationNotificationFactory.Instance.CreateNotification(_msg);
+                    this.monitor.Inform(_end);
+                }
+            }
         }
 
 
         [HttpDelete(ControllerTemplate.AttributeValueIdentifier)]
         public virtual async Task<IActionResult> Delete(string identifier)
         {
+            // --- Entry logging and timing setup ---
+            Stopwatch _sw = null;
+            bool _exceptionOccurred = false;
+            string _exceptionDetails = string.Empty;
+            if (this.TryGetMonitor(out IMonitor _entryMonitor))
+            {
+                var _start = InformationNotificationFactory.Instance.CreateNotification($"Starting Delete with identifier={identifier}.");
+                _entryMonitor.Inform(_start);
+            }
+            _sw = Stopwatch.StartNew();
+            // --------------------------------------
+
             string correlationIdentifier = null;
             try
             {
@@ -115,6 +260,8 @@ namespace Microsoft.SCIM
             }
             catch (ArgumentException argumentException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = argumentException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -129,6 +276,8 @@ namespace Microsoft.SCIM
             }
             catch (HttpResponseException responseException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = responseException.ToString();
                 if (responseException.Response?.StatusCode == HttpStatusCode.NotFound)
                 {
                     return this.NotFound();
@@ -138,6 +287,8 @@ namespace Microsoft.SCIM
             }
             catch (NotImplementedException notImplementedException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = notImplementedException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -152,6 +303,8 @@ namespace Microsoft.SCIM
             }
             catch (NotSupportedException notSupportedException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = notSupportedException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -166,6 +319,8 @@ namespace Microsoft.SCIM
             }
             catch (Exception exception)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = exception.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -178,12 +333,36 @@ namespace Microsoft.SCIM
 
                 throw;
             }
+            finally
+            {
+                _sw?.Stop();
+                if (this.TryGetMonitor(out IMonitor _exitMonitor))
+                {
+                    string _msg = _exceptionOccurred ?
+                        $"Finished Delete with ERROR in {_sw?.Elapsed.TotalMilliseconds} ms. Details: {_exceptionDetails}" :
+                        $"Finished Delete successfully in {_sw?.Elapsed.TotalMilliseconds} ms.";
+                    var _end = InformationNotificationFactory.Instance.CreateNotification(_msg);
+                    _exitMonitor.Inform(_end);
+                }
+            }
         }
 
         [HttpGet]
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Naming", "CA1716:IdentifiersShouldNotMatchKeywords", MessageId = "Get", Justification = "The names of the methods of a controller must correspond to the names of hypertext markup verbs")]
         public virtual async Task<ActionResult<QueryResponseBase>> Get()
         {
+            // --- Entry logging and timing setup ---
+            Stopwatch _sw = null;
+            bool _exceptionOccurred = false;
+            string _exceptionDetails = string.Empty;
+            if (this.TryGetMonitor(out IMonitor _entryMonitor))
+            {
+                var _start = InformationNotificationFactory.Instance.CreateNotification("Starting Get (query) with no identifier.");
+                _entryMonitor.Inform(_start);
+            }
+            _sw = Stopwatch.StartNew();
+            // --------------------------------------
+
             string correlationIdentifier = null;
             try
             {
@@ -209,6 +388,8 @@ namespace Microsoft.SCIM
             }
             catch (ArgumentException argumentException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = argumentException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -223,6 +404,8 @@ namespace Microsoft.SCIM
             }
             catch (NotImplementedException notImplementedException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = notImplementedException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -237,6 +420,8 @@ namespace Microsoft.SCIM
             }
             catch (NotSupportedException notSupportedException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = notSupportedException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -251,6 +436,8 @@ namespace Microsoft.SCIM
             }
             catch (HttpResponseException responseException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = responseException.ToString();
                 if (responseException.Response?.StatusCode != HttpStatusCode.NotFound)
                 {
                     if (this.TryGetMonitor(out IMonitor monitor))
@@ -268,6 +455,8 @@ namespace Microsoft.SCIM
             }
             catch (Exception exception)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = exception.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -280,12 +469,36 @@ namespace Microsoft.SCIM
 
                 return this.ScimError(HttpStatusCode.InternalServerError, exception.Message);
             }
+            finally
+            {
+                _sw?.Stop();
+                if (this.TryGetMonitor(out IMonitor _exitMonitor))
+                {
+                    string _msg = _exceptionOccurred ?
+                        $"Finished Get (query) with ERROR in {_sw?.Elapsed.TotalMilliseconds} ms. Details: {_exceptionDetails}" :
+                        $"Finished Get (query) successfully in {_sw?.Elapsed.TotalMilliseconds} ms.";
+                    var _end = InformationNotificationFactory.Instance.CreateNotification(_msg);
+                    _exitMonitor.Inform(_end);
+                }
+            }
         }
 
         [HttpGet(ControllerTemplate.AttributeValueIdentifier)]
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Naming", "CA1716:IdentifiersShouldNotMatchKeywords", MessageId = "Get", Justification = "The names of the methods of a controller must correspond to the names of hypertext markup verbs")]
         public virtual async Task<IActionResult> Get([FromUri]string identifier)
         {
+            // --- Entry logging and timing setup ---
+            Stopwatch _sw = null;
+            bool _exceptionOccurred = false;
+            string _exceptionDetails = string.Empty;
+            if (this.TryGetMonitor(out IMonitor _entryMonitor))
+            {
+                var _start = InformationNotificationFactory.Instance.CreateNotification($"Starting Get with identifier={identifier}.");
+                _entryMonitor.Inform(_start);
+            }
+            _sw = Stopwatch.StartNew();
+            // --------------------------------------
+
             string correlationIdentifier = null;
             try
             {
@@ -361,6 +574,8 @@ namespace Microsoft.SCIM
             }
             catch (ArgumentException argumentException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = argumentException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -375,6 +590,8 @@ namespace Microsoft.SCIM
             }
             catch (NotImplementedException notImplementedException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = notImplementedException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -389,6 +606,8 @@ namespace Microsoft.SCIM
             }
             catch (NotSupportedException notSupportedException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = notSupportedException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -403,6 +622,8 @@ namespace Microsoft.SCIM
             }
             catch (HttpResponseException responseException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = responseException.ToString();
                 if (responseException.Response?.StatusCode != HttpStatusCode.NotFound)
                 {
                     if (this.TryGetMonitor(out IMonitor monitor))
@@ -425,6 +646,8 @@ namespace Microsoft.SCIM
             }
             catch (Exception exception)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = exception.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -437,11 +660,35 @@ namespace Microsoft.SCIM
 
                 return this.ScimError(HttpStatusCode.InternalServerError, exception.Message);
             }
+            finally
+            {
+                _sw?.Stop();
+                if (this.TryGetMonitor(out IMonitor _exitMonitor))
+                {
+                    string _msg = _exceptionOccurred ?
+                        $"Finished Get (identifier) with ERROR in {_sw?.Elapsed.TotalMilliseconds} ms. Details: {_exceptionDetails}" :
+                        $"Finished Get (identifier) successfully in {_sw?.Elapsed.TotalMilliseconds} ms.";
+                    var _end = InformationNotificationFactory.Instance.CreateNotification(_msg);
+                    _exitMonitor.Inform(_end);
+                }
+            }
         }
 
         [HttpPatch(ControllerTemplate.AttributeValueIdentifier)]
         public virtual async Task<IActionResult> Patch(string identifier, [FromBody]PatchRequest2 patchRequest)
         {
+            // --- Entry logging and timing setup ---
+            Stopwatch _sw = null;
+            bool _exceptionOccurred = false;
+            string _exceptionDetails = string.Empty;
+            if (this.TryGetMonitor(out IMonitor _entryMonitor))
+            {
+                var _start = InformationNotificationFactory.Instance.CreateNotification($"Starting Patch with identifier={identifier}.");
+                _entryMonitor.Inform(_start);
+            }
+            _sw = Stopwatch.StartNew();
+            // --------------------------------------
+
             string correlationIdentifier = null;
 
             try
@@ -477,6 +724,8 @@ namespace Microsoft.SCIM
             }
             catch (ArgumentException argumentException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = argumentException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -491,6 +740,8 @@ namespace Microsoft.SCIM
             }
             catch (NotImplementedException notImplementedException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = notImplementedException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -505,6 +756,8 @@ namespace Microsoft.SCIM
             }
             catch (NotSupportedException notSupportedException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = notSupportedException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -519,6 +772,8 @@ namespace Microsoft.SCIM
             }
             catch (HttpResponseException responseException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = responseException.ToString();
                 if (responseException.Response?.StatusCode == HttpStatusCode.NotFound)
                 {
                     return this.NotFound();
@@ -541,6 +796,8 @@ namespace Microsoft.SCIM
             }
             catch (Exception exception)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = exception.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -553,11 +810,35 @@ namespace Microsoft.SCIM
 
                 throw;
             }
+            finally
+            {
+                _sw?.Stop();
+                if (this.TryGetMonitor(out IMonitor _exitMonitor))
+                {
+                    string _msg = _exceptionOccurred ?
+                        $"Finished Patch with ERROR in {_sw?.Elapsed.TotalMilliseconds} ms. Details: {_exceptionDetails}" :
+                        $"Finished Patch successfully in {_sw?.Elapsed.TotalMilliseconds} ms.";
+                    var _end = InformationNotificationFactory.Instance.CreateNotification(_msg);
+                    _exitMonitor.Inform(_end);
+                }
+            }
         }
 
         [HttpPost]
         public virtual async Task<ActionResult<Resource>> Post([FromBody]T resource)
         {
+            // --- Entry logging and timing setup ---
+            Stopwatch _sw = null;
+            bool _exceptionOccurred = false;
+            string _exceptionDetails = string.Empty;
+            if (this.TryGetMonitor(out IMonitor _entryMonitor))
+            {
+                var _start = InformationNotificationFactory.Instance.CreateNotification("Starting Post.");
+                _entryMonitor.Inform(_start);
+            }
+            _sw = Stopwatch.StartNew();
+            // --------------------------------------
+
             string correlationIdentifier = null;
 
             try
@@ -580,6 +861,8 @@ namespace Microsoft.SCIM
             }
             catch (ArgumentException argumentException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = argumentException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -594,6 +877,8 @@ namespace Microsoft.SCIM
             }
             catch (NotImplementedException notImplementedException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = notImplementedException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -608,6 +893,8 @@ namespace Microsoft.SCIM
             }
             catch (NotSupportedException notSupportedException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = notSupportedException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -622,6 +909,8 @@ namespace Microsoft.SCIM
             }
             catch (HttpResponseException httpResponseException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = httpResponseException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -639,6 +928,8 @@ namespace Microsoft.SCIM
             }
             catch (Exception exception)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = exception.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -651,11 +942,35 @@ namespace Microsoft.SCIM
 
                 throw;
             }
+            finally
+            {
+                _sw?.Stop();
+                if (this.TryGetMonitor(out IMonitor _exitMonitor))
+                {
+                    string _msg = _exceptionOccurred ?
+                        $"Finished Post with ERROR in {_sw?.Elapsed.TotalMilliseconds} ms. Details: {_exceptionDetails}" :
+                        $"Finished Post successfully in {_sw?.Elapsed.TotalMilliseconds} ms.";
+                    var _end = InformationNotificationFactory.Instance.CreateNotification(_msg);
+                    _exitMonitor.Inform(_end);
+                }
+            }
         }
 
         [HttpPut(ControllerTemplate.AttributeValueIdentifier)]
         public virtual async Task<ActionResult<Resource>> Put([FromBody]T resource, string identifier)
         {
+            // --- Entry logging and timing setup ---
+            Stopwatch _sw = null;
+            bool _exceptionOccurred = false;
+            string _exceptionDetails = string.Empty;
+            if (this.TryGetMonitor(out IMonitor _entryMonitor))
+            {
+                var _start = InformationNotificationFactory.Instance.CreateNotification($"Starting Put with identifier={identifier}.");
+                _entryMonitor.Inform(_start);
+            }
+            _sw = Stopwatch.StartNew();
+            // --------------------------------------
+
             string correlationIdentifier = null;
 
             try
@@ -683,6 +998,8 @@ namespace Microsoft.SCIM
             }
             catch (ArgumentException argumentException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = argumentException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -697,6 +1014,8 @@ namespace Microsoft.SCIM
             }
             catch (NotImplementedException notImplementedException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = notImplementedException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -711,6 +1030,8 @@ namespace Microsoft.SCIM
             }
             catch (NotSupportedException notSupportedException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = notSupportedException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -725,6 +1046,8 @@ namespace Microsoft.SCIM
             }
             catch (HttpResponseException httpResponseException)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = httpResponseException.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -744,6 +1067,8 @@ namespace Microsoft.SCIM
             }
             catch (Exception exception)
             {
+                _exceptionOccurred = true;
+                _exceptionDetails = exception.ToString();
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -755,6 +1080,18 @@ namespace Microsoft.SCIM
                 }
 
                 return this.ScimError(HttpStatusCode.InternalServerError, exception.Message);
+            }
+            finally
+            {
+                _sw?.Stop();
+                if (this.TryGetMonitor(out IMonitor _exitMonitor))
+                {
+                    string _msg = _exceptionOccurred ?
+                        $"Finished Put with ERROR in {_sw?.Elapsed.TotalMilliseconds} ms. Details: {_exceptionDetails}" :
+                        $"Finished Put successfully in {_sw?.Elapsed.TotalMilliseconds} ms.";
+                    var _end = InformationNotificationFactory.Instance.CreateNotification(_msg);
+                    _exitMonitor.Inform(_end);
+                }
             }
         }
     }

@@ -9,9 +9,13 @@ namespace Microsoft.SCIM
     using System.Net;
     using System.Net.Http;
     using System.Threading.Tasks;
+    using System.Diagnostics;
 
     public abstract class ProviderBase : IProvider
     {
+        // Static monitor instance so the provider base can log even when it is created manually (outside DI)
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
+
         private static readonly Lazy<BulkRequestsFeature> BulkFeatureSupport =
             new Lazy<BulkRequestsFeature>(
                 () =>
@@ -112,208 +116,309 @@ namespace Microsoft.SCIM
 
         public virtual async Task<Resource> CreateAsync(IRequest<Resource> request)
         {
-            if (null == request)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(CreateAsync)} started", $"hasRequest: {request != null}, correlationId: {request?.CorrelationIdentifier}"));
+            try
             {
-                throw new ArgumentNullException(nameof(request));
-            }
+                if (null == request)
+                {
+                    throw new ArgumentNullException(nameof(request));
+                }
 
-            if (null == request.Payload)
+                if (null == request.Payload)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                if (string.IsNullOrWhiteSpace(request.CorrelationIdentifier))
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                Resource result = await this.CreateAsync(request.Payload, request.CorrelationIdentifier).ConfigureAwait(false);
+                return result;
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            if (string.IsNullOrWhiteSpace(request.CorrelationIdentifier))
+            finally
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(CreateAsync)} finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
-
-            Resource result = await this.CreateAsync(request.Payload, request.CorrelationIdentifier).ConfigureAwait(false);
-            return result;
         }
 
         public abstract Task DeleteAsync(IResourceIdentifier resourceIdentifier, string correlationIdentifier);
 
         public virtual async Task DeleteAsync(IRequest<IResourceIdentifier> request)
         {
-            if (null == request)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(DeleteAsync)} started", $"hasRequest: {request != null}, correlationId: {request?.CorrelationIdentifier}"));
+            try
             {
-                throw new ArgumentNullException(nameof(request));
-            }
+                if (null == request)
+                {
+                    throw new ArgumentNullException(nameof(request));
+                }
 
-            if (null == request.Payload)
+                if (null == request.Payload)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                if (string.IsNullOrWhiteSpace(request.CorrelationIdentifier))
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                await this.DeleteAsync(request.Payload, request.CorrelationIdentifier).ConfigureAwait(false);
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            if (string.IsNullOrWhiteSpace(request.CorrelationIdentifier))
+            finally
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(DeleteAsync)} finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
-
-            await this.DeleteAsync(request.Payload, request.CorrelationIdentifier).ConfigureAwait(false);
         }
 
         public virtual async Task<QueryResponseBase> PaginateQueryAsync(IRequest<IQueryParameters> request)
         {
-            if (null == request)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(PaginateQueryAsync)} started", $"hasRequest: {request != null}, correlationId: {request?.CorrelationIdentifier}"));
+            try
             {
-                throw new ArgumentNullException(nameof(request));
-            }
+                if (null == request)
+                {
+                    throw new ArgumentNullException(nameof(request));
+                }
 
-            IReadOnlyCollection<Resource> resources = await this.QueryAsync(request).ConfigureAwait(false);
-            QueryResponseBase result = new QueryResponse(resources);
-            result.TotalResults =
-                result.ItemsPerPage =
-                    resources.Count;
-            result.StartIndex = resources.Any() ? 1 : (int?)null;
-            return result;
+                IReadOnlyCollection<Resource> resources = await this.QueryAsync(request).ConfigureAwait(false);
+                QueryResponseBase result = new QueryResponse(resources);
+                result.TotalResults =
+                    result.ItemsPerPage =
+                        resources.Count;
+                result.StartIndex = resources.Any() ? 1 : (int?)null;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(PaginateQueryAsync)} finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
 
-        public  virtual async Task<BulkResponse2> ProcessAsync(IRequest<BulkRequest2> request)
+        public virtual async Task<BulkResponse2> ProcessAsync(IRequest<BulkRequest2> request)
         {
-            if (null == request)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(ProcessAsync)}(BulkRequest) started", $"hasRequest: {request != null}, correlationId: {request?.CorrelationIdentifier}"));
+            try
             {
-                throw new ArgumentNullException(nameof(request));
-            }
+                if (null == request)
+                {
+                    throw new ArgumentNullException(nameof(request));
+                }
 
-            if (null == request.Request)
-            {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                if (null == request.Request)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+                Queue<IBulkOperationContext> operations = request.EnqueueOperations();
+                BulkResponse2 result = await this.ProcessAsync(operations).ConfigureAwait(false);
+                return result;
             }
-            Queue<IBulkOperationContext> operations = request.EnqueueOperations();
-            BulkResponse2 result = await this.ProcessAsync(operations).ConfigureAwait(false);
-            return result;
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(ProcessAsync)}(BulkRequest) finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         public virtual async Task ProcessAsync(IBulkOperationContext operation)
         {
-            if (null == operation)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(ProcessAsync)}(operation) started", $"operationId: {operation?.Operation?.Identifier}"));
+            try
             {
-                throw new ArgumentNullException(nameof(operation));
-            }
-
-            if (!operation.TryPrepare())
-            {
-                return;
-            }
-
-            if (null == operation.Method)
-            {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidOperation);
-            }
-
-            if (null == operation.Operation)
-            {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidOperation);
-            }
-
-            BulkResponseOperation response =
-                new BulkResponseOperation(operation.Operation.Identifier)
+                if (null == operation)
                 {
-                    Method = operation.Method
-                };
-
-            if (HttpMethod.Delete == operation.Method)
-            {
-                IBulkOperationContext<IResourceIdentifier> context = (IBulkOperationContext<IResourceIdentifier>)operation;
-                await this.DeleteAsync(context.Request).ConfigureAwait(false);
-                response.Status = HttpStatusCode.NoContent;
-            }
-            else if (HttpMethod.Get == operation.Method)
-            {
-                switch (operation)
-                {
-                    case IBulkOperationContext<IResourceRetrievalParameters> retrievalContext:
-                        response.Response = await this.RetrieveAsync(retrievalContext.Request).ConfigureAwait(false);
-                        break;
-                    default:
-                        IBulkOperationContext<IQueryParameters> queryContext = (IBulkOperationContext<IQueryParameters>)operation;
-                        response.Response = await this.QueryAsync(queryContext.Request).ConfigureAwait(false);
-                        break;
+                    throw new ArgumentNullException(nameof(operation));
                 }
-                response.Status = HttpStatusCode.OK;
-            }
-            else if (ProtocolExtensions.PatchMethod == operation.Method)
-            {
-                IBulkOperationContext<IPatch> context = (IBulkOperationContext<IPatch>)operation;
-                await this.UpdateAsync(context.Request).ConfigureAwait(false);
-                response.Status = HttpStatusCode.OK;
-            }
-            else if (HttpMethod.Post == operation.Method)
-            {
-                IBulkOperationContext<Resource> context = (IBulkOperationContext<Resource>)operation;
-                Resource output = await this.CreateAsync(context.Request).ConfigureAwait(false);
-                response.Status = HttpStatusCode.Created;
-                response.Location = output.GetResourceIdentifier(context.BulkRequest.BaseResourceIdentifier);
-            }
-            else
-            {
-                string exceptionMessage =
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        SystemForCrossDomainIdentityManagementServiceResources.ExceptionMethodNotSupportedTemplate,
-                        operation.Method);
-                ErrorResponse error =
-                    new ErrorResponse()
-                    {
-                        Status = HttpStatusCode.BadRequest,
-                        Detail = exceptionMessage
-                    };
-                response.Response = error;
-                response.Status = HttpStatusCode.BadRequest;
-            }
 
-            operation.Complete(response);
+                if (!operation.TryPrepare())
+                {
+                    return;
+                }
+
+                if (null == operation.Method)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidOperation);
+                }
+
+                if (null == operation.Operation)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidOperation);
+                }
+
+                BulkResponseOperation response =
+                    new BulkResponseOperation(operation.Operation.Identifier)
+                    {
+                        Method = operation.Method
+                    };
+
+                if (HttpMethod.Delete == operation.Method)\n                {
+                    IBulkOperationContext<IResourceIdentifier> context = (IBulkOperationContext<IResourceIdentifier>)operation;
+                    await this.DeleteAsync(context.Request).ConfigureAwait(false);
+                    response.Status = HttpStatusCode.NoContent;
+                }
+                else if (HttpMethod.Get == operation.Method)
+                {
+                    switch (operation)
+                    {
+                        case IBulkOperationContext<IResourceRetrievalParameters> retrievalContext:
+                            response.Response = await this.RetrieveAsync(retrievalContext.Request).ConfigureAwait(false);
+                            break;
+                        default:
+                            IBulkOperationContext<IQueryParameters> queryContext = (IBulkOperationContext<IQueryParameters>)operation;
+                            response.Response = await this.QueryAsync(queryContext.Request).ConfigureAwait(false);
+                            break;
+                    }
+                    response.Status = HttpStatusCode.OK;
+                }
+                else if (ProtocolExtensions.PatchMethod == operation.Method)
+                {
+                    IBulkOperationContext<IPatch> context = (IBulkOperationContext<IPatch>)operation;
+                    await this.UpdateAsync(context.Request).ConfigureAwait(false);
+                    response.Status = HttpStatusCode.OK;
+                }
+                else if (HttpMethod.Post == operation.Method)
+                {
+                    IBulkOperationContext<Resource> context = (IBulkOperationContext<Resource>)operation;
+                    Resource output = await this.CreateAsync(context.Request).ConfigureAwait(false);
+                    response.Status = HttpStatusCode.Created;
+                    response.Location = output.GetResourceIdentifier(context.BulkRequest.BaseResourceIdentifier);
+                }
+                else
+                {
+                    string exceptionMessage =
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            SystemForCrossDomainIdentityManagementServiceResources.ExceptionMethodNotSupportedTemplate,
+                            operation.Method);
+                    ErrorResponse error =
+                        new ErrorResponse()
+                        {
+                            Status = HttpStatusCode.BadRequest,
+                            Detail = exceptionMessage
+                        };
+                    response.Response = error;
+                    response.Status = HttpStatusCode.BadRequest;
+                }
+
+                operation.Complete(response);
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(ProcessAsync)}(operation) finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         public virtual async Task<BulkResponse2> ProcessAsync(Queue<IBulkOperationContext> operations)
         {
-            if (null == operations)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(ProcessAsync)}(operations) started", $"operationsCount: {operations?.Count}"));
+            try
             {
-                throw new ArgumentNullException(nameof(operations));
-            }
-
-            BulkResponse2 result = new BulkResponse2();
-            int countFailures = 0;
-            while (operations.Any())
-            {
-                IBulkOperationContext operation = operations.Dequeue();
-                await this.ProcessAsync(operation).ConfigureAwait(false);
-
-                bool addOperation;
-                switch (operation)
+                if (null == operations)
                 {
-                    case IBulkUpdateOperationContext updateOperation:
-                        addOperation = null == updateOperation.Parent;
-                        break;
-                    default:
-                        addOperation = true;
-                        break;
-                }
-                if (addOperation)
-                {
-                    result.AddOperation(operation.Response);
+                    throw new ArgumentNullException(nameof(operations));
                 }
 
-                if (operation.Response.IsError())
+                BulkResponse2 result = new BulkResponse2();
+                int countFailures = 0;
+                while (operations.Any())
                 {
-                    checked
+                    IBulkOperationContext operation = operations.Dequeue();
+                    await this.ProcessAsync(operation).ConfigureAwait(false);
+
+                    bool addOperation;
+                    switch (operation)
                     {
-                        countFailures++;
+                        case IBulkUpdateOperationContext updateOperation:
+                            addOperation = null == updateOperation.Parent;
+                            break;
+                        default:
+                            addOperation = true;
+                            break;
+                    }
+                    if (addOperation)
+                    {
+                        result.AddOperation(operation.Response);
+                    }
+
+                    if (operation.Response.IsError())
+                    {
+                        checked
+                        {
+                            countFailures++;
+                        }
+                    }
+
+                    if
+                    (
+                            operation.BulkRequest.Payload.FailOnErrors.HasValue
+                        && countFailures > operation.BulkRequest.Payload.FailOnErrors.Value
+                    )
+                    {
+                        break;
                     }
                 }
-
-                if
-                (
-                        operation.BulkRequest.Payload.FailOnErrors.HasValue
-                    && countFailures > operation.BulkRequest.Payload.FailOnErrors.Value
-                )
-                {
-                    break;
-                }
+                return result;
             }
-            return result;
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(ProcessAsync)}(operations) finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         public virtual Task<Resource[]> QueryAsync(IQueryParameters parameters, string correlationIdentifier)
@@ -323,23 +428,40 @@ namespace Microsoft.SCIM
 
         public virtual async Task<Resource[]> QueryAsync(IRequest<IQueryParameters> request)
         {
-            if (null == request)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(QueryAsync)} started", $"hasRequest: {request != null}, correlationId: {request?.CorrelationIdentifier}"));
+            try
             {
-                throw new ArgumentNullException(nameof(request));
-            }
+                if (null == request)
+                {
+                    throw new ArgumentNullException(nameof(request));
+                }
 
-            if (null == request.Payload)
+                if (null == request.Payload)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                if (string.IsNullOrWhiteSpace(request.CorrelationIdentifier))
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                Resource[] result = await this.QueryAsync(request.Payload, request.CorrelationIdentifier).ConfigureAwait(false);
+                return result;
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            if (string.IsNullOrWhiteSpace(request.CorrelationIdentifier))
+            finally
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(QueryAsync)} finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
-
-            Resource[] result = await this.QueryAsync(request.Payload, request.CorrelationIdentifier).ConfigureAwait(false);
-            return result;
         }
 
         public virtual Task<Resource> ReplaceAsync(Resource resource, string correlationIdentifier)
@@ -349,68 +471,119 @@ namespace Microsoft.SCIM
 
         public virtual async Task<Resource> ReplaceAsync(IRequest<Resource> request)
         {
-            if (null == request)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(ReplaceAsync)} started", $"hasRequest: {request != null}, correlationId: {request?.CorrelationIdentifier}"));
+            try
             {
-                throw new ArgumentNullException(nameof(request));
-            }
+                if (null == request)
+                {
+                    throw new ArgumentNullException(nameof(request));
+                }
 
-            if (null == request.Payload)
+                if (null == request.Payload)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                if (string.IsNullOrWhiteSpace(request.CorrelationIdentifier))
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                Resource result = await this.ReplaceAsync(request.Payload, request.CorrelationIdentifier).ConfigureAwait(false);
+                return result;
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            if (string.IsNullOrWhiteSpace(request.CorrelationIdentifier))
+            finally
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(ReplaceAsync)} finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
-
-            Resource result = await this.ReplaceAsync(request.Payload, request.CorrelationIdentifier).ConfigureAwait(false);
-            return result;
         }
 
         public abstract Task<Resource> RetrieveAsync(IResourceRetrievalParameters parameters, string correlationIdentifier);
 
         public virtual async Task<Resource> RetrieveAsync(IRequest<IResourceRetrievalParameters> request)
         {
-            if (null == request)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(RetrieveAsync)} started", $"hasRequest: {request != null}, correlationId: {request?.CorrelationIdentifier}"));
+            try
             {
-                throw new ArgumentNullException(nameof(request));
-            }
+                if (null == request)
+                {
+                    throw new ArgumentNullException(nameof(request));
+                }
 
-            if (null == request.Payload)
+                if (null == request.Payload)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                if (string.IsNullOrWhiteSpace(request.CorrelationIdentifier))
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                Resource result = await this.RetrieveAsync(request.Payload, request.CorrelationIdentifier).ConfigureAwait(false);
+                return result;
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            if (string.IsNullOrWhiteSpace(request.CorrelationIdentifier))
+            finally
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(RetrieveAsync)} finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
-
-            Resource result = await this.RetrieveAsync(request.Payload, request.CorrelationIdentifier).ConfigureAwait(false);
-            return result;
         }
 
         public abstract Task UpdateAsync(IPatch patch, string correlationIdentifier);
 
         public virtual async Task UpdateAsync(IRequest<IPatch> request)
         {
-            if (null == request)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(UpdateAsync)} started", $"hasRequest: {request != null}, correlationId: {request?.CorrelationIdentifier}"));
+            try
             {
-                throw new ArgumentNullException(nameof(request));
-            }
+                if (null == request)
+                {
+                    throw new ArgumentNullException(nameof(request));
+                }
 
-            if (null == request.Payload)
+                if (null == request.Payload)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                if (string.IsNullOrWhiteSpace(request.CorrelationIdentifier))
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                await this.UpdateAsync(request.Payload, request.CorrelationIdentifier).ConfigureAwait(false);
+            }
+            catch (Exception ex)
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
             }
-
-            if (string.IsNullOrWhiteSpace(request.CorrelationIdentifier))
+            finally
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                stopwatch.Stop();
+                StaticMonitor.Inform(new InformationNotification($"{nameof(ProviderBase)}.{nameof(UpdateAsync)} finished", $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
             }
-
-            await this.UpdateAsync(request.Payload, request.CorrelationIdentifier).ConfigureAwait(false);
         }
     }
 }

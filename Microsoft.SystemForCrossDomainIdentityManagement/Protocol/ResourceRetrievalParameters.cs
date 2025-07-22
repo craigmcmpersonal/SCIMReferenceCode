@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -6,9 +6,13 @@ namespace Microsoft.SCIM
 {
     using System;
     using System.Collections.Generic;
+    using System.Diagnostics;
 
     public sealed class ResourceRetrievalParameters : RetrievalParameters, IResourceRetrievalParameters
     {
+        // Static monitor instance so this class can log even when it is created manually (outside DI)
+        private static readonly IMonitor StaticMonitor = new ConsoleMonitor();
+
         public ResourceRetrievalParameters(
             string schemaIdentifier,
             string path,
@@ -17,17 +21,40 @@ namespace Microsoft.SCIM
             IReadOnlyCollection<string> excludedAttributePaths)
             : base(schemaIdentifier, path, requestedAttributePaths, excludedAttributePaths)
         {
-            if (null == resourceIdentifier)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{nameof(ResourceRetrievalParameters)} constructor 1 started",
+                    $"schemaIdentifier: {schemaIdentifier}, path: {path}, resourceIdentifier: {resourceIdentifier}, requestedAttributePaths count: {requestedAttributePaths?.Count}, excludedAttributePaths count: {excludedAttributePaths?.Count}"));
+            try
             {
-                throw new ArgumentNullException(nameof(resourceIdentifier));
-            }
-
-            this.ResourceIdentifier =
-                new ResourceIdentifier()
+                if (null == resourceIdentifier)
                 {
-                    Identifier = resourceIdentifier,
-                    SchemaIdentifier = this.SchemaIdentifier
-                };
+                    throw new ArgumentNullException(nameof(resourceIdentifier));
+                }
+
+                this.ResourceIdentifier =
+                    new ResourceIdentifier()
+                    {
+                        Identifier = resourceIdentifier,
+                        SchemaIdentifier = this.SchemaIdentifier
+                    };
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{nameof(ResourceRetrievalParameters)} constructor 1 finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         public ResourceRetrievalParameters(
@@ -36,17 +63,40 @@ namespace Microsoft.SCIM
             string resourceIdentifier)
             : base(schemaIdentifier, path)
         {
-            if (null == resourceIdentifier)
+            var stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            StaticMonitor.Inform(
+                new InformationNotification(
+                    $"{nameof(ResourceRetrievalParameters)} constructor 2 started",
+                    $"schemaIdentifier: {schemaIdentifier}, path: {path}, resourceIdentifier: {resourceIdentifier}"));
+            try
             {
-                throw new ArgumentNullException(nameof(resourceIdentifier));
-            }
-
-            this.ResourceIdentifier =
-                new ResourceIdentifier()
+                if (null == resourceIdentifier)
                 {
-                    Identifier = resourceIdentifier,
-                    SchemaIdentifier = this.SchemaIdentifier
-                };
+                    throw new ArgumentNullException(nameof(resourceIdentifier));
+                }
+
+                this.ResourceIdentifier =
+                    new ResourceIdentifier()
+                    {
+                        Identifier = resourceIdentifier,
+                        SchemaIdentifier = this.SchemaIdentifier
+                    };
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                StaticMonitor.Report(new ExceptionNotification(ex));
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                StaticMonitor.Inform(
+                    new InformationNotification(
+                        $"{nameof(ResourceRetrievalParameters)} constructor 2 finished",
+                        $"duration: {stopwatch.Elapsed.TotalMilliseconds} ms, exception: {(caughtException?.Message ?? "none")}"));
+            }
         }
 
         public IResourceIdentifier ResourceIdentifier
