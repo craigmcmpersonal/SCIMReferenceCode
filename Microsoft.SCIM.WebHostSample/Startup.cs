@@ -12,12 +12,15 @@ namespace Microsoft.SCIM.WebHostSample
     using Microsoft.AspNetCore.Hosting;
     using Microsoft.AspNetCore.Mvc;
     using Microsoft.AspNetCore.Routing;
+    using Microsoft.AspNetCore.Http; // <-- Added for IHttpContextAccessor
     using Microsoft.Extensions.Configuration;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Hosting;
     using Microsoft.IdentityModel.Tokens;
     using Microsoft.SCIM.WebHostSample.Provider;
     using Newtonsoft.Json;
+    // Added to pull OperationLogger into scope
+    using Microsoft.SCIM;
 
     public class Startup
     {
@@ -85,6 +88,9 @@ namespace Microsoft.SCIM.WebHostSample
 
             services.AddSingleton(typeof(IProvider), this.ProviderBehavior);
             services.AddSingleton(typeof(IMonitor), this.MonitoringBehavior);
+
+            // Make IHttpContextAccessor available for OperationLogger
+            services.AddHttpContextAccessor();
         }
 
         // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
@@ -100,6 +106,13 @@ namespace Microsoft.SCIM.WebHostSample
             app.UseHttpsRedirection();
             app.UseAuthentication();
             app.UseAuthorization();
+
+            // Wire up OperationLogger so it can enrich logs with the authenticated principal
+            // and forward messages to the same IMonitor instance the rest of the host uses.
+            var accessor = app.ApplicationServices.GetRequiredService<IHttpContextAccessor>();
+            OperationLogger.Initialize(accessor);
+            var monitor = app.ApplicationServices.GetRequiredService<IMonitor>();
+            OperationLogger.Initialize(monitor);
 
             app.UseEndpoints(
                 (IEndpointRouteBuilder endpoints) =>

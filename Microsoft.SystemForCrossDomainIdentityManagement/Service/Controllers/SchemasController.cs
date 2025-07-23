@@ -9,6 +9,8 @@ namespace Microsoft.SCIM
     using System.Web.Http;
     using Microsoft.AspNetCore.Authorization;
     using Microsoft.AspNetCore.Mvc;
+    using Microsoft.SCIM; // Added for OperationLogger
+    using System.Diagnostics; // Added for Stopwatch
 
     [Route(ServiceConstants.RouteSchemas)]
     [Authorize]
@@ -23,7 +25,9 @@ namespace Microsoft.SCIM
         public QueryResponseBase Get()
         {
             string correlationIdentifier = null;
-
+            Exception caughtException = null;
+            var stopwatch = Stopwatch.StartNew();
+            OperationLogger.Log($"SchemasController.Get – Start executing. No parameters. Returns all schemas for the service.");
             try
             {
                 HttpRequestMessage request = this.ConvertRequest();
@@ -50,6 +54,7 @@ namespace Microsoft.SCIM
             }
             catch (ArgumentException argumentException)
             {
+                caughtException = argumentException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -64,6 +69,7 @@ namespace Microsoft.SCIM
             }
             catch (NotImplementedException notImplementedException)
             {
+                caughtException = notImplementedException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -78,6 +84,7 @@ namespace Microsoft.SCIM
             }
             catch (NotSupportedException notSupportedException)
             {
+                caughtException = notSupportedException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -92,6 +99,7 @@ namespace Microsoft.SCIM
             }
             catch (Exception exception)
             {
+                caughtException = exception;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -103,6 +111,11 @@ namespace Microsoft.SCIM
                 }
 
                 throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                OperationLogger.Log($"SchemasController.Get – Finished executing. Duration: {stopwatch.Elapsed.TotalMilliseconds} ms. Exception occurred: {(caughtException != null ? "Yes" : "No")}. Exception details: {(caughtException != null ? caughtException.ToString() : "None")}");
             }
         }
     }
