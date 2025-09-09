@@ -9,6 +9,9 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Linq;
     using System.Net;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     internal class BulkUpdateOperationState : BulkOperationStateBase<IPatch>, IBulkUpdateOperationState
     {
@@ -119,113 +122,175 @@ namespace Microsoft.SCIM
 
         public override bool TryPrepareRequest(out IRequest<IPatch> request)
         {
+            // Initialize out parameter to maintain existing behavior
             request = null;
 
-            PatchRequest2 patchRequest;
-            switch (this.Operation.Data)
-            {
-                case PatchRequest2 patchrequest2:
-                    patchRequest = patchrequest2;
-                    break;
-                default:
-                    dynamic operationDataJson = JsonConvert.DeserializeObject(Operation.Data.ToString());
-                    IReadOnlyCollection<PatchOperation2Combined> patchOperations =
-                        operationDataJson.Operations.ToObject<List<PatchOperation2Combined>>();
-                    patchRequest = new PatchRequest2(patchOperations);
-                    break;
-            }
-            IPatch patch =
-                new Patch()
-                {
-                    PatchRequest = patchRequest
-                };
-            IRequest<IPatch> requestBuffer =
-                new UpdateRequest(
-                    this.BulkRequest.Request,
-                    patch,
-                    this.BulkRequest.CorrelationIdentifier,
-                    this.BulkRequest.Extensions);
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of TryPrepareRequest
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
 
-            Uri resourceIdentifier;
-            if (this.Parent != null)
+            // Attempt to resolve an IMonitor instance lazily. Any failure while resolving
+            // logging infrastructure must not affect the business logic.
+            try
             {
-                if (null == this.Parent.Response || null == this.Parent.Response.Location)
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
+            }
+
+            // Emit entry log if monitoring is available
+            if (monitor != null)
+            {
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "BulkUpdateOperationState.TryPrepareRequest started – operation identifier {0}",
+                        correlationIdentifier,
+                        null,
+                        this.Operation?.Identifier));
+            }
+
+            try
+            {
+                PatchRequest2 patchRequest;
+                switch (this.Operation.Data)
                 {
-                    this.Fault(HttpStatusCode.NotFound, ErrorType.noTarget);
-                    return false;
+                    case PatchRequest2 patchrequest2:
+                        patchRequest = patchrequest2;
+                        break;
+                    default:
+                        dynamic operationDataJson = JsonConvert.DeserializeObject(Operation.Data.ToString());
+                        IReadOnlyCollection<PatchOperation2Combined> patchOperations =
+                            operationDataJson.Operations.ToObject<List<PatchOperation2Combined>>();
+                        patchRequest = new PatchRequest2(patchOperations);
+                        break;
                 }
+                IPatch patch =
+                    new Patch()
+                    {
+                        PatchRequest = patchRequest
+                    };
+                IRequest<IPatch> requestBuffer =
+                    new UpdateRequest(
+                        this.BulkRequest.Request,
+                        patch,
+                        this.BulkRequest.CorrelationIdentifier,
+                        this.BulkRequest.Extensions);
 
-                resourceIdentifier = this.Parent.Response.Location;
-            }
-            else
-            {
-                if (null == this.BulkRequest || null == this.BulkRequest.BaseResourceIdentifier)
+                Uri resourceIdentifier;
+                if (this.Parent != null)
                 {
-                    throw new InvalidOperationException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidState);
-                }
-
-                if (null == this.Operation.Path)
-                {
-                    this.Fault(HttpStatusCode.BadRequest);
-                    return false;
-                }
-
-                resourceIdentifier = new Uri(this.BulkRequest.BaseResourceIdentifier, this.Operation.Path);
-            }
-
-            if
-            (
-                !UniformResourceIdentifier.TryParse(resourceIdentifier, this.BulkRequest.Extensions,
-                out IUniformResourceIdentifier parsedIdentifier) || null == parsedIdentifier
-                || null == parsedIdentifier.Identifier
-            )
-            {
-                this.Fault(HttpStatusCode.BadRequest);
-                return false;
-            }
-
-            requestBuffer.Payload.ResourceIdentifier = parsedIdentifier.Identifier;
-
-            if (this.Dependencies.Any())
-            {
-                foreach (IBulkCreationOperationContext dependency in this.Dependencies)
-                {
-                    if
-                    (
-                            null == dependency.Response
-                        || null == dependency.Response.Location
-                        || !UniformResourceIdentifier.TryParse(
-                                dependency.Response.Location,
-                                this.BulkRequest.Extensions,
-                                out IUniformResourceIdentifier dependentResourceIdentifier)
-                        || null == dependentResourceIdentifier.Identifier
-                        || string.IsNullOrWhiteSpace(dependentResourceIdentifier.Identifier.Identifier)
-                    )
+                    if (null == this.Parent.Response || null == this.Parent.Response.Location)
                     {
                         this.Fault(HttpStatusCode.NotFound, ErrorType.noTarget);
                         return false;
                     }
 
-                    if
-                    (
-                        !patchRequest.TryFindReference(
-                            dependency.Operation.Identifier,
-                            out IReadOnlyCollection<OperationValue> references)
-                    )
+                    resourceIdentifier = this.Parent.Response.Location;
+                }
+                else
+                {
+                    if (null == this.BulkRequest || null == this.BulkRequest.BaseResourceIdentifier)
                     {
-                        this.Fault(HttpStatusCode.InternalServerError);
+                        throw new InvalidOperationException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidState);
+                    }
+
+                    if (null == this.Operation.Path)
+                    {
+                        this.Fault(HttpStatusCode.BadRequest);
                         return false;
                     }
 
-                    foreach (OperationValue value in references)
+                    resourceIdentifier = new Uri(this.BulkRequest.BaseResourceIdentifier, this.Operation.Path);
+                }
+
+                if
+                (
+                    !UniformResourceIdentifier.TryParse(resourceIdentifier, this.BulkRequest.Extensions,
+                    out IUniformResourceIdentifier parsedIdentifier) || null == parsedIdentifier
+                    || null == parsedIdentifier.Identifier
+                )
+                {
+                    this.Fault(HttpStatusCode.BadRequest);
+                    return false;
+                }
+
+                requestBuffer.Payload.ResourceIdentifier = parsedIdentifier.Identifier;
+
+                if (this.Dependencies.Any())
+                {
+                    foreach (IBulkCreationOperationContext dependency in this.Dependencies)
                     {
-                        value.Value = dependentResourceIdentifier.Identifier.Identifier;
+                        if
+                        (
+                                null == dependency.Response
+                            || null == dependency.Response.Location
+                            || !UniformResourceIdentifier.TryParse(
+                                    dependency.Response.Location,
+                                    this.BulkRequest.Extensions,
+                                    out IUniformResourceIdentifier dependentResourceIdentifier)
+                            || null == dependentResourceIdentifier.Identifier
+                            || string.IsNullOrWhiteSpace(dependentResourceIdentifier.Identifier.Identifier)
+                        )
+                        {
+                            this.Fault(HttpStatusCode.NotFound, ErrorType.noTarget);
+                            return false;
+                        }
+
+                        if
+                        (
+                            !patchRequest.TryFindReference(
+                                dependency.Operation.Identifier,
+                                out IReadOnlyCollection<OperationValue> references)
+                        )
+                        {
+                            this.Fault(HttpStatusCode.InternalServerError);
+                            return false;
+                        }
+
+                        foreach (OperationValue value in references)
+                        {
+                            value.Value = dependentResourceIdentifier.Identifier.Identifier;
+                        }
                     }
                 }
-            }
 
-            request = requestBuffer;
-            return true;
+                request = requestBuffer;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "BulkUpdateOperationState.TryPrepareRequest finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
+            }
         }
     }
 }

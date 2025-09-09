@@ -6,6 +6,9 @@ namespace Microsoft.SCIM
 {
     using System;
     using System.Collections.Generic;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     public sealed class QueryParameters : RetrievalParameters, IQueryParameters
     {
@@ -89,15 +92,75 @@ namespace Microsoft.SCIM
 
         public override string ToString()
         {
-            string result =
-                new Query
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of ToString()
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Attempt to resolve an IMonitor instance lazily. Any failure is ignored so
+            // that logging infrastructure issues don't affect business logic.
+            try
+            {
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
+            }
+
+            // Emit entry log if monitor is available
+            if (monitor != null)
+            {
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "QueryParameters.ToString started",
+                        correlationIdentifier,
+                        null));
+            }
+
+            try
+            {
+                string result =
+                    new Query
+                    {
+                        AlternateFilters = this.AlternateFilters,
+                        RequestedAttributePaths = this.RequestedAttributePaths,
+                        ExcludedAttributePaths = this.ExcludedAttributePaths,
+                        PaginationParameters = this.PaginationParameters
+                    }.Compose();
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
                 {
-                    AlternateFilters = this.AlternateFilters,
-                    RequestedAttributePaths = this.RequestedAttributePaths,
-                    ExcludedAttributePaths = this.ExcludedAttributePaths,
-                    PaginationParameters = this.PaginationParameters
-                }.Compose();
-            return result;
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "QueryParameters.ToString finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
+            }
         }
     }
 }

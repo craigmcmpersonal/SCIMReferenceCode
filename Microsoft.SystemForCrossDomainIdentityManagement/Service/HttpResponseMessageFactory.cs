@@ -2,8 +2,12 @@
 
 namespace Microsoft.SCIM
 {
+    using System;
     using System.Net;
     using System.Net.Http;
+    using System.Diagnostics; // For Stopwatch
+    using Microsoft.Extensions.DependencyInjection; // For GetRequiredService
+    using Microsoft.AspNetCore.Http; // For IHttpContextAccessor
 
     internal abstract class HttpResponseMessageFactory<T>
     {
@@ -11,35 +15,99 @@ namespace Microsoft.SCIM
 
         public HttpResponseMessage CreateMessage(HttpStatusCode statusCode, T content)
         {
-            HttpContent messageContent = null;
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of CreateMessage
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Attempt to resolve an IMonitor instance lazily. Any failure is ignored so
+            // that logging infrastructure issues don't affect business logic.
             try
             {
-                messageContent = this.ProvideContent(content);
-                HttpResponseMessage result = null;
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
+            }
+
+            // Emit entry log if monitor is available
+            if (monitor != null)
+            {
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "HttpResponseMessageFactory.CreateMessage started – statusCode={0}",
+                        correlationIdentifier,
+                        null,
+                        statusCode));
+            }
+
+            try
+            {
+                HttpContent messageContent = null;
                 try
                 {
-                    result = new HttpResponseMessage(statusCode);
-                    result.Content = messageContent;
-                    messageContent = null;
-                    return result;
-                }
-                catch
-                {
-                    if (result != null)
+                    messageContent = this.ProvideContent(content);
+                    HttpResponseMessage result = null;
+                    try
                     {
-                        result.Dispose();
-                        result = null;
-                    };
+                        result = new HttpResponseMessage(statusCode);
+                        result.Content = messageContent;
+                        messageContent = null;
+                        return result;
+                    }
+                    catch
+                    {
+                        if (result != null)
+                        {
+                            result.Dispose();
+                            result = null;
+                        };
 
-                    throw;
+                        throw;
+                    }
                 }
+                finally
+                {
+                    if (messageContent != null)
+                    {
+                        messageContent.Dispose();
+                        messageContent = null;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
             }
             finally
             {
-                if (messageContent != null)
+                stopwatch.Stop();
+                long elapsedNanoseconds = (long)(stopwatch.ElapsedTicks * (1_000_000_000.0 / Stopwatch.Frequency));
+                string outcome = caughtException == null ? "succeeded" : "failed";
+
+                if (monitor != null)
                 {
-                    messageContent.Dispose();
-                    messageContent = null;
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "HttpResponseMessageFactory.CreateMessage finished – outcome={0}, duration={1}ns",
+                            correlationIdentifier,
+                            null,
+                            outcome,
+                            elapsedNanoseconds));
                 }
             }
         }

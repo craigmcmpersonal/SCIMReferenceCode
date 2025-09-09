@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -8,6 +8,9 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Linq;
     using System.Runtime.Serialization;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     [DataContract]
     public abstract class ServiceConfigurationBase : Schematized
@@ -83,35 +86,96 @@ namespace Microsoft.SCIM
 
         public void AddAuthenticationScheme(AuthenticationScheme authenticationScheme)
         {
-            if (null == authenticationScheme)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of AddAuthenticationScheme
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Attempt to resolve an IMonitor instance lazily. Any failure is ignored so
+            // that logging infrastructure issues don't affect business logic.
+            try
             {
-                throw new ArgumentNullException(nameof(authenticationScheme));
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            if (string.IsNullOrWhiteSpace(authenticationScheme.Name))
+            // Emit entry log if monitor is available
+            if (monitor != null)
             {
-                throw new ArgumentException(
-                    SystemForCrossDomainIdentityManagementSchemasResources.ExceptionUnnamedAuthenticationScheme);
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "ServiceConfigurationBase.AddAuthenticationScheme started – authenticationScheme name = {0}",
+                        correlationIdentifier,
+                        null,
+                        authenticationScheme == null ? "null" : authenticationScheme.Name));
             }
 
-            Func<bool> containsFunction =
-                new Func<bool>(
-                        () =>
-                            this
-                            .authenticationSchemes
-                            .Any(
-                                (AuthenticationScheme item) =>
-                                    string.Equals(item.Name, authenticationScheme.Name, StringComparison.OrdinalIgnoreCase)));
-
-
-            if (!containsFunction())
+            try
             {
-                lock (this.thisLock)
+                if (null == authenticationScheme)
                 {
-                    if (!containsFunction())
+                    throw new ArgumentNullException(nameof(authenticationScheme));
+                }
+
+                if (string.IsNullOrWhiteSpace(authenticationScheme.Name))
+                {
+                    throw new ArgumentException(
+                        SystemForCrossDomainIdentityManagementSchemasResources.ExceptionUnnamedAuthenticationScheme);
+                }
+
+                Func<bool> containsFunction =
+                    new Func<bool>(
+                            () =>
+                                this
+                                .authenticationSchemes
+                                .Any(
+                                    (AuthenticationScheme item) =>
+                                        string.Equals(item.Name, authenticationScheme.Name, StringComparison.OrdinalIgnoreCase)));
+
+
+                if (!containsFunction())
+                {
+                    lock (this.thisLock)
                     {
-                        this.authenticationSchemes.Add(authenticationScheme);
+                        if (!containsFunction())
+                        {
+                            this.authenticationSchemes.Add(authenticationScheme);
+                        }
                     }
+                }
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "ServiceConfigurationBase.AddAuthenticationScheme finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
                 }
             }
         }

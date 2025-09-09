@@ -1,6 +1,11 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
+
+using System.Diagnostics; // Added for precise timing
+using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
+using Microsoft.SCIM; // Access to IMonitor and factories
 
 namespace Microsoft.SCIM
 {
@@ -194,95 +199,156 @@ namespace Microsoft.SCIM
 
         public string Serialize()
         {
-            ComparisonOperatorValue operatorValue;
-            switch (this.FilterOperator)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of Serialize
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Attempt to resolve an IMonitor instance lazily. Any failure is ignored so
+            // that logging infrastructure issues don't affect business logic.
+            try
             {
-                case ComparisonOperator.BitAnd:
-                    operatorValue = ComparisonOperatorValue.bitAnd;
-                    break;
-                case ComparisonOperator.EndsWith:
-                    operatorValue = ComparisonOperatorValue.ew;
-                    break;
-                case ComparisonOperator.Equals:
-                    operatorValue = ComparisonOperatorValue.eq;
-                    break;
-                case ComparisonOperator.EqualOrGreaterThan:
-                    operatorValue = ComparisonOperatorValue.ge;
-                    break;
-                case ComparisonOperator.GreaterThan:
-                    operatorValue = ComparisonOperatorValue.gt;
-                    break;
-                case ComparisonOperator.EqualOrLessThan:
-                    operatorValue = ComparisonOperatorValue.le;
-                    break;
-                case ComparisonOperator.LessThan:
-                    operatorValue = ComparisonOperatorValue.lt;
-                    break;
-                case ComparisonOperator.Includes:
-                    operatorValue = ComparisonOperatorValue.includes;
-                    break;
-                case ComparisonOperator.IsMemberOf:
-                    operatorValue = ComparisonOperatorValue.isMemberOf;
-                    break;
-                case ComparisonOperator.MatchesExpression:
-                    operatorValue = ComparisonOperatorValue.matchesExpression;
-                    break;
-                case ComparisonOperator.NotBitAnd:
-                    operatorValue = ComparisonOperatorValue.notBitAnd;
-                    break;
-                case ComparisonOperator.NotEquals:
-                    operatorValue = ComparisonOperatorValue.ne;
-                    break;
-                case ComparisonOperator.NotMatchesExpression:
-                    operatorValue = ComparisonOperatorValue.notMatchesExpression;
-                    break;
-                default:
-                    string notSupportedValue = Enum.GetName(typeof(ComparisonOperator), this.FilterOperator);
-                    throw new NotSupportedException(notSupportedValue);
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            string rightHandSide;
-            AttributeDataType effectiveDataType = this.DataType ?? AttributeDataType.@string;
-            switch (effectiveDataType)
+            if (monitor != null)
             {
-                case AttributeDataType.boolean:
-                case AttributeDataType.@decimal:
-                case AttributeDataType.integer:
-                    rightHandSide = this.ComparisonValue;
-                    break;
-                default:
-                    rightHandSide =
-                        string.Format(
-                            CultureInfo.InvariantCulture,
-                            Filter.ComparisonValueTemplate,
-                            this.ComparisonValue);
-                    break;
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "Filter.Serialize started – attributePath = {0}",
+                        correlationIdentifier,
+                        null,
+                        this.AttributePath));
             }
 
-            string filter =
-                string.Format(
-                    CultureInfo.InvariantCulture,
-                    Filter.TemplateComparison,
-                    this.AttributePath,
-                    operatorValue,
-                    rightHandSide);
-            string result;
-            if (this.AdditionalFilter != null)
+            try
             {
-                string additionalFilter = this.AdditionalFilter.Serialize();
-                result =
+                ComparisonOperatorValue operatorValue;
+                switch (this.FilterOperator)
+                {
+                    case ComparisonOperator.BitAnd:
+                        operatorValue = ComparisonOperatorValue.bitAnd;
+                        break;
+                    case ComparisonOperator.EndsWith:
+                        operatorValue = ComparisonOperatorValue.ew;
+                        break;
+                    case ComparisonOperator.Equals:
+                        operatorValue = ComparisonOperatorValue.eq;
+                        break;
+                    case ComparisonOperator.EqualOrGreaterThan:
+                        operatorValue = ComparisonOperatorValue.ge;
+                        break;
+                    case ComparisonOperator.GreaterThan:
+                        operatorValue = ComparisonOperatorValue.gt;
+                        break;
+                    case ComparisonOperator.EqualOrLessThan:
+                        operatorValue = ComparisonOperatorValue.le;
+                        break;
+                    case ComparisonOperator.LessThan:
+                        operatorValue = ComparisonOperatorValue.lt;
+                        break;
+                    case ComparisonOperator.Includes:
+                        operatorValue = ComparisonOperatorValue.includes;
+                        break;
+                    case ComparisonOperator.IsMemberOf:
+                        operatorValue = ComparisonOperatorValue.isMemberOf;
+                        break;
+                    case ComparisonOperator.MatchesExpression:
+                        operatorValue = ComparisonOperatorValue.matchesExpression;
+                        break;
+                    case ComparisonOperator.NotBitAnd:
+                        operatorValue = ComparisonOperatorValue.notBitAnd;
+                        break;
+                    case ComparisonOperator.NotEquals:
+                        operatorValue = ComparisonOperatorValue.ne;
+                        break;
+                    case ComparisonOperator.NotMatchesExpression:
+                        operatorValue = ComparisonOperatorValue.notMatchesExpression;
+                        break;
+                    default:
+                        string notSupportedValue = Enum.GetName(typeof(ComparisonOperator), this.FilterOperator);
+                        throw new NotSupportedException(notSupportedValue);
+                }
+
+                string rightHandSide;
+                AttributeDataType effectiveDataType = this.DataType ?? AttributeDataType.@string;
+                switch (effectiveDataType)
+                {
+                    case AttributeDataType.boolean:
+                    case AttributeDataType.@decimal:
+                    case AttributeDataType.integer:
+                        rightHandSide = this.ComparisonValue;
+                        break;
+                    default:
+                        rightHandSide =
+                            string.Format(
+                                CultureInfo.InvariantCulture,
+                                Filter.ComparisonValueTemplate,
+                                this.ComparisonValue);
+                        break;
+                }
+
+                string filter =
                     string.Format(
                         CultureInfo.InvariantCulture,
-                        Filter.TemplateConjunction,
-                        filter,
-                        Filter.LogicalOperatorValue.and,
-                        additionalFilter);
+                        Filter.TemplateComparison,
+                        this.AttributePath,
+                        operatorValue,
+                        rightHandSide);
+                string result;
+                if (this.AdditionalFilter != null)
+                {
+                    string additionalFilter = this.AdditionalFilter.Serialize();
+                    result =
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            Filter.TemplateConjunction,
+                            filter,
+                            Filter.LogicalOperatorValue.and,
+                            additionalFilter);
+                }
+                else
+                {
+                    result = filter;
+                }
+
+                return result;
             }
-            else
+            catch (Exception ex)
             {
-                result = filter;
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
             }
-            return result;
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "Filter.Serialize finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
+            }
         }
 
         public override string ToString()

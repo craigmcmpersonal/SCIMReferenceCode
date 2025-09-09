@@ -4,6 +4,7 @@ namespace Microsoft.SCIM
 {
     using System;
     using System.Collections.Generic;
+    using System.Diagnostics;
     using System.IO;
     using System.Net;
     using System.Net.Http;
@@ -227,6 +228,8 @@ namespace Microsoft.SCIM
             Stream writeStream,
             Func<byte[], Task> writeFunction)
         {
+            // Validate arguments first – we do not include validation in the timed block so that an
+            // ArgumentNullException is thrown immediately if the caller misbehaves.
             if (null == type)
             {
                 throw new ArgumentNullException(nameof(type));
@@ -242,43 +245,87 @@ namespace Microsoft.SCIM
                 throw new ArgumentNullException(nameof(writeStream));
             }
 
-            string characters;
-            if (typeof(string) == type)
+            // ------------------------------------------------------------------
+            // Begin monitoring
+            // ------------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception capturedException = null;
+
+            string startInfo = string.Concat(
+                "WriteToStream started – type=", type.FullName);
+            IInformationNotification startNotification =
+                InformationNotificationFactory.Instance.CreateNotification(
+                    startInfo,
+                    null,
+                    ServiceNotificationIdentifiers.SchematizedMediaTypeFormatterWriteToStreamStarted);
+            this.Monitor.Inform(startNotification);
+
+            try
             {
-                characters = (string)value;
-            }
-            else
-            {
-                IDictionary<string, object> json;
-                if (typeof(IDictionary<string, object>).IsAssignableFrom(type))
+                string characters;
+                if (typeof(string) == type)
                 {
-                    json = (IDictionary<string, object>)value;
-                    characters = JsonFactory.Instance.Create(json, this.DeserializingFactory.AcceptLargeObjects);
-                }
-                else if (typeof(Schematized).IsAssignableFrom(type))
-                {
-                    Schematized schematized = (Schematized)value;
-                    json = schematized.ToJson();
-                    characters = JsonFactory.Instance.Create(json, this.DeserializingFactory.AcceptLargeObjects);
+                    characters = (string)value;
                 }
                 else
                 {
-                    throw new NotSupportedException(type.FullName);
+                    IDictionary<string, object> json;
+                    if (typeof(IDictionary<string, object>).IsAssignableFrom(type))
+                    {
+                        json = (IDictionary<string, object>)value;
+                        characters = JsonFactory.Instance.Create(json, this.DeserializingFactory.AcceptLargeObjects);
+                    }
+                    else if (typeof(Schematized).IsAssignableFrom(type))
+                    {
+                        Schematized schematized = (Schematized)value;
+                        json = schematized.ToJson();
+                        characters = JsonFactory.Instance.Create(json, this.DeserializingFactory.AcceptLargeObjects);
+                    }
+                    else
+                    {
+                        throw new NotSupportedException(type.FullName);
+                    }
                 }
+                string information =
+                    string.Concat(
+                        SystemForCrossDomainIdentityManagementServiceResources.InformationWrote,
+                        characters);
+                IInformationNotification notification =
+                    InformationNotificationFactory.Instance.CreateNotification(
+                        information,
+                        null,
+                        ServiceNotificationIdentifiers.SchematizedMediaTypeFormatterWroteToStream);
+                this.Monitor.Inform(notification);
+                byte[] bytes = SchematizedMediaTypeFormatter.Encoding.GetBytes(characters);
+                await writeFunction(bytes).ConfigureAwait(false);
+                writeStream.Flush();
             }
-            string information =
-                string.Concat(
-                    SystemForCrossDomainIdentityManagementServiceResources.InformationWrote,
-                    characters);
-            IInformationNotification notification =
-                InformationNotificationFactory.Instance.CreateNotification(
-                    information,
-                    null,
-                    ServiceNotificationIdentifiers.SchematizedMediaTypeFormatterWroteToStream);
-            this.Monitor.Inform(notification);
-            byte[] bytes = SchematizedMediaTypeFormatter.Encoding.GetBytes(characters);
-            await writeFunction(bytes).ConfigureAwait(false);
-            writeStream.Flush();
+            catch (Exception ex)
+            {
+                capturedException = ex;
+                // Report the exception using the existing mechanism
+                IExceptionNotification exNotification =
+                    ExceptionNotificationFactory.Instance.CreateNotification(
+                        ex,
+                        null,
+                        ServiceNotificationIdentifiers.SchematizedMediaTypeFormatterWriteToStreamFinished);
+                this.Monitor.Report(exNotification);
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                long durationNanoseconds = stopwatch.ElapsedTicks * (1000000000L / Stopwatch.Frequency);
+                string endInfo = string.Concat(
+                    "WriteToStream finished – duration(ns)=", durationNanoseconds.ToString(),
+                    "; exceptionOccurred=", (capturedException != null).ToString());
+                IInformationNotification endNotification =
+                    InformationNotificationFactory.Instance.CreateNotification(
+                        endInfo,
+                        null,
+                        ServiceNotificationIdentifiers.SchematizedMediaTypeFormatterWriteToStreamFinished);
+                this.Monitor.Inform(endNotification);
+            }
         }
 
         public override Task WriteToStreamAsync(

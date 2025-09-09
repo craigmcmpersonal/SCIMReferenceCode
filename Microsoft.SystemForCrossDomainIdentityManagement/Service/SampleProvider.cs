@@ -10,6 +10,9 @@ namespace Microsoft.SCIM
     using System.Threading.Tasks;
     using System.Web.Http;
     using Newtonsoft.Json;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Needed to resolve IMonitor
+    using Microsoft.AspNetCore.Http; // Needed for IHttpContextAccessor
 
     public sealed class SampleProvider : ProviderBase, ISampleProvider
     {
@@ -292,51 +295,112 @@ namespace Microsoft.SCIM
 
         private Resource[] Query(IQueryParameters parameters)
         {
-            if (null == parameters)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of this method
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+            IMonitor monitor = null;
+
+            try
             {
-                throw new ArgumentNullException(nameof(parameters));
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null; // In case DI container not available
             }
 
-            if (parameters.AlternateFilters.Count != 1)
+            // Emit entry log
+            if (monitor != null)
             {
-                throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterCount);
+                int altFilterCount = parameters?.AlternateFilters?.Count ?? 0;
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "SampleProvider.Query started – schema={0}, filterCount={1}",
+                        correlationIdentifier,
+                        null,
+                        parameters?.SchemaIdentifier ?? "null",
+                        altFilterCount.ToString(CultureInfo.InvariantCulture)));
             }
 
-            if (parameters.PaginationParameters != null)
+            Resource[] results;
+            try
             {
-                string exceptionMessage =
-                        string.Format(
-                            CultureInfo.InvariantCulture,
-                            SystemForCrossDomainIdentityManagementServiceResources.ExceptionPaginationIsNotSupportedTemplate,
-                            parameters.SchemaIdentifier);
-                throw new NotSupportedException(exceptionMessage);
+                if (null == parameters)
+                {
+                    throw new ArgumentNullException(nameof(parameters));
+                }
+
+                if (parameters.AlternateFilters.Count != 1)
+                {
+                    throw new NotSupportedException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterCount);
+                }
+
+                if (parameters.PaginationParameters != null)
+                {
+                    string exceptionMessage =
+                            string.Format(
+                                CultureInfo.InvariantCulture,
+                                SystemForCrossDomainIdentityManagementServiceResources.ExceptionPaginationIsNotSupportedTemplate,
+                                parameters.SchemaIdentifier);
+                    throw new NotSupportedException(exceptionMessage);
+                }
+
+                IFilter filter = parameters.AlternateFilters.Single();
+                if (filter.AdditionalFilter != null)
+                {
+                    results = SampleProvider.QueryMember(parameters, filter);
+                }
+                else if (string.Equals(parameters.SchemaIdentifier, SchemaIdentifiers.Core2EnterpriseUser, StringComparison.OrdinalIgnoreCase))
+                {
+                    results = this.QueryUsers(parameters, filter);
+                }
+                else if (string.Equals(parameters.SchemaIdentifier, SchemaIdentifiers.Core2Group, StringComparison.OrdinalIgnoreCase))
+                {
+                    results = this.QueryGroups(parameters, filter);
+                }
+                else
+                {
+                    string exceptionMessage =
+                            string.Format(
+                                CultureInfo.InvariantCulture,
+                                SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterAttributePathNotSupportedTemplate,
+                                filter.AttributePath);
+                    throw new NotSupportedException(exceptionMessage);
+                }
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "SampleProvider.Query finished – duration {0} ms, exception={1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds.ToString(CultureInfo.InvariantCulture),
+                            caughtException != null ? caughtException.Message : "none"));
+                }
             }
 
-            IFilter filter = parameters.AlternateFilters.Single();
-            if (filter.AdditionalFilter != null)
-            {
-                Resource[] result = SampleProvider.QueryMember(parameters, filter);
-                return result;
-            }
-            else if (string.Equals(parameters.SchemaIdentifier, SchemaIdentifiers.Core2EnterpriseUser, StringComparison.OrdinalIgnoreCase))
-            {
-                Resource[] result = this.QueryUsers(parameters, filter);
-                return result;
-            }
-            else if (string.Equals(parameters.SchemaIdentifier, SchemaIdentifiers.Core2Group, StringComparison.OrdinalIgnoreCase))
-            {
-                Resource[] result = this.QueryGroups(parameters, filter);
-                return result;
-            }
-            else
-            {
-                string exceptionMessage =
-                        string.Format(
-                            CultureInfo.InvariantCulture,
-                            SystemForCrossDomainIdentityManagementServiceResources.ExceptionFilterAttributePathNotSupportedTemplate,
-                            filter.AttributePath);
-                throw new NotSupportedException(exceptionMessage);
-            }
+            return results;
         }
 
         public override Task<Resource[]> QueryAsync(IQueryParameters parameters, string correlationIdentifier)

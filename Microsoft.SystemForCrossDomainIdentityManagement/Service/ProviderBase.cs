@@ -9,6 +9,9 @@ namespace Microsoft.SCIM
     using System.Net;
     using System.Net.Http;
     using System.Threading.Tasks;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     public abstract class ProviderBase : IProvider
     {
@@ -269,48 +272,109 @@ namespace Microsoft.SCIM
 
         public virtual async Task<BulkResponse2> ProcessAsync(Queue<IBulkOperationContext> operations)
         {
-            if (null == operations)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of ProcessAsync (Queue)
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+            IMonitor monitor = null;
+
+            // Resolve IMonitor lazily to avoid hard dependency
+            try
             {
-                throw new ArgumentNullException(nameof(operations));
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            BulkResponse2 result = new BulkResponse2();
-            int countFailures = 0;
-            while (operations.Any())
+            // Emit entry log
+            if (monitor != null)
             {
-                IBulkOperationContext operation = operations.Dequeue();
-                await this.ProcessAsync(operation).ConfigureAwait(false);
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "ProviderBase.ProcessAsync (Queue) started – queue count = {0}",
+                        correlationIdentifier,
+                        null,
+                        operations == null ? "null" : operations.Count.ToString(CultureInfo.InvariantCulture)));
+            }
 
-                bool addOperation;
-                switch (operation)
+            BulkResponse2 result = null;
+            try
+            {
+                if (null == operations)
                 {
-                    case IBulkUpdateOperationContext updateOperation:
-                        addOperation = null == updateOperation.Parent;
-                        break;
-                    default:
-                        addOperation = true;
-                        break;
-                }
-                if (addOperation)
-                {
-                    result.AddOperation(operation.Response);
+                    throw new ArgumentNullException(nameof(operations));
                 }
 
-                if (operation.Response.IsError())
+                result = new BulkResponse2();
+                int countFailures = 0;
+                while (operations.Any())
                 {
-                    checked
+                    IBulkOperationContext operation = operations.Dequeue();
+                    await this.ProcessAsync(operation).ConfigureAwait(false);
+
+                    bool addOperation;
+                    switch (operation)
                     {
-                        countFailures++;
+                        case IBulkUpdateOperationContext updateOperation:
+                            addOperation = null == updateOperation.Parent;
+                            break;
+                        default:
+                            addOperation = true;
+                            break;
+                    }
+                    if (addOperation)
+                    {
+                        result.AddOperation(operation.Response);
+                    }
+
+                    if (operation.Response.IsError())
+                    {
+                        checked
+                        {
+                            countFailures++;
+                        }
+                    }
+
+                    if
+                    (
+                            operation.BulkRequest.Payload.FailOnErrors.HasValue
+                        && countFailures > operation.BulkRequest.Payload.FailOnErrors.Value
+                    )
+                    {
+                        break;
                     }
                 }
-
-                if
-                (
-                        operation.BulkRequest.Payload.FailOnErrors.HasValue
-                    && countFailures > operation.BulkRequest.Payload.FailOnErrors.Value
-                )
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
                 {
-                    break;
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "ProviderBase.ProcessAsync (Queue) finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds.ToString(CultureInfo.InvariantCulture),
+                            caughtException != null ? caughtException.Message : "none"));
                 }
             }
             return result;

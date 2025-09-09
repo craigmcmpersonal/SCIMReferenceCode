@@ -3,12 +3,13 @@
 namespace Microsoft.SCIM
 {
     using System;
+    using System.Diagnostics;
     using System.Globalization;
     using System.Threading;
 
     public sealed class ConsoleMonitor : IMonitor
     {
-        private const string PrefixTemplate = "{0}{1}<{2}>";
+        private const string PrefixTemplate = "{0}{1}<{2}> [User:{3}|Session:{4}]";
 
         private static readonly Lazy<string> CorrelationIdentifierDefault =
             new Lazy<string>(
@@ -28,13 +29,19 @@ namespace Microsoft.SCIM
             string effectiveMessageIdentifier =
                 notification.Identifier.HasValue ?
                     string.Empty : string.Format(CultureInfo.InvariantCulture, SystemForCrossDomainIdentityManagementServiceResources.MonitorCorrelationIdentifierPrefixTemplate, notification.Identifier);
+
+            string userId   = string.IsNullOrWhiteSpace(RequestContext.UserId)   ? "unknown" : RequestContext.UserId;
+            string sessionId= string.IsNullOrWhiteSpace(RequestContext.SessionId)? "unknown" : RequestContext.SessionId;
+
             string result =
                 string.Format(
                     CultureInfo.InvariantCulture,
                     ConsoleMonitor.PrefixTemplate,
                     effectiveMessageIdentifier,
                     effectiveCorrelationIdentifier,
-                    Thread.CurrentThread.ManagedThreadId);
+                    Thread.CurrentThread.ManagedThreadId,
+                    userId,
+                    sessionId);
             return result;
         }
 
@@ -46,11 +53,13 @@ namespace Microsoft.SCIM
             }
 
             string prefix = ConsoleMonitor.ComposePrefix<string>(notification);
+            string stackTrace = new StackTrace(1, true).ToString();
             Console.WriteLine(
-                SystemForCrossDomainIdentityManagementServiceResources.MonitorOutputInformationTemplate,
+                SystemForCrossDomainIdentityManagementServiceResources.MonitorOutputInformationTemplate + "\n{3}",
                 prefix,
                 notification.Message,
-                notification.Verbose);
+                notification.Verbose,
+                stackTrace);
         }
 
         public void Report(IExceptionNotification notification)
@@ -61,11 +70,13 @@ namespace Microsoft.SCIM
             }
 
             string prefix = ConsoleMonitor.ComposePrefix<Exception>(notification);
+            string stackTrace = new StackTrace(1, true).ToString();
             Console.WriteLine(
-                SystemForCrossDomainIdentityManagementServiceResources.MonitorOutputExceptionTemplate,
+                SystemForCrossDomainIdentityManagementServiceResources.MonitorOutputExceptionTemplate + "\n{3}",
                 prefix,
                 notification.Message,
-                notification.Critical);
+                notification.Critical,
+                stackTrace);
         }
 
         public void Warn(Notification<Exception> notification)
@@ -76,10 +87,12 @@ namespace Microsoft.SCIM
             }
 
             string prefix = ConsoleMonitor.ComposePrefix<Exception>(notification);
+            string stackTrace = new StackTrace(1, true).ToString();
             Console.WriteLine(
-                SystemForCrossDomainIdentityManagementServiceResources.MonitorOutputTemplate,
+                SystemForCrossDomainIdentityManagementServiceResources.MonitorOutputTemplate + "\n{2}",
                 prefix,
-                notification.Message);
+                notification.Message,
+                stackTrace);
         }
 
         public void Warn(Notification<string> notification)
@@ -90,10 +103,12 @@ namespace Microsoft.SCIM
             }
 
             string prefix = ConsoleMonitor.ComposePrefix<string>(notification);
+            string stackTrace = new StackTrace(1, true).ToString();
             Console.WriteLine(
-                SystemForCrossDomainIdentityManagementServiceResources.MonitorOutputTemplate,
+                SystemForCrossDomainIdentityManagementServiceResources.MonitorOutputTemplate + "\n{2}",
                 prefix,
-                notification.Message);
+                notification.Message,
+                stackTrace);
         }
     }
 }

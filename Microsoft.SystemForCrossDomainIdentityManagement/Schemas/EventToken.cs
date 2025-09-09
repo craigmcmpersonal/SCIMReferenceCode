@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -10,6 +10,9 @@ namespace Microsoft.SCIM
     using System.IdentityModel.Tokens.Jwt;
     using System.Linq;
     using Microsoft.IdentityModel.Tokens;
+    using System.Diagnostics; // Added for stopwatch timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     // Implements https://tools.ietf.org/html/draft-ietf-secevent-token
     public class EventToken : IEventToken
@@ -184,33 +187,92 @@ namespace Microsoft.SCIM
 
         private void ParseEvents(JwtPayload payload)
         {
-            if (null == payload)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of ParseEvents
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Try to resolve IMonitor lazily so that absence of DI container does not break logic
+            try
             {
-                throw new ArgumentNullException(nameof(payload));
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            if (!payload.TryGetValue(EventTokenClaimTypes.Events, out object value) || null == value)
+            if (monitor != null)
             {
-                string exceptionMessage =
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        SystemForCrossDomainIdentityManagementSchemasResources.ExceptionEventTokenMissingClaimTemplate,
-                        EventTokenClaimTypes.Events);
-                throw new ArgumentException(exceptionMessage);
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "EventToken.ParseEvents started – payload null = {0}",
+                        correlationIdentifier,
+                        null,
+                        payload == null ? "true" : "false"));
             }
 
-            IDictionary<string, object> events = value as Dictionary<string, object>;
-            if (null == events)
+            try
             {
-                string exceptionMessage =
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        SystemForCrossDomainIdentityManagementSchemasResources.ExceptionEventTokenInvalidClaimValueTemplate,
-                        EventTokenClaimTypes.Events,
-                        value);
-                throw new ArgumentException(exceptionMessage);
+                if (null == payload)
+                {
+                    throw new ArgumentNullException(nameof(payload));
+                }
+
+                if (!payload.TryGetValue(EventTokenClaimTypes.Events, out object value) || null == value)
+                {
+                    string exceptionMessage =
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            SystemForCrossDomainIdentityManagementSchemasResources.ExceptionEventTokenMissingClaimTemplate,
+                            EventTokenClaimTypes.Events);
+                    throw new ArgumentException(exceptionMessage);
+                }
+
+                IDictionary<string, object> events = value as Dictionary<string, object>;
+                if (null == events)
+                {
+                    string exceptionMessage =
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            SystemForCrossDomainIdentityManagementSchemasResources.ExceptionEventTokenInvalidClaimValueTemplate,
+                            EventTokenClaimTypes.Events,
+                            value);
+                    throw new ArgumentException(exceptionMessage);
+                }
+                this.Events = events;
             }
-            this.Events = events;
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "EventToken.ParseEvents finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
+            }
         }
 
         private void ParseExpiration(JwtPayload payload)

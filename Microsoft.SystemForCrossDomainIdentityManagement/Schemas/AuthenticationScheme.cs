@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -6,6 +6,9 @@ namespace Microsoft.SCIM
 {
     using System;
     using System.Runtime.Serialization;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     [DataContract]
     public sealed class AuthenticationScheme
@@ -78,21 +81,81 @@ namespace Microsoft.SCIM
 
         public static AuthenticationScheme CreateOpenStandardForAuthorizationBearerTokenScheme()
         {
-            AuthenticationScheme result =
-                new AuthenticationScheme()
+            // ---------------------------------------------------------
+            // Detailed logging injected at entry/exit of this method
+            // ---------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Attempt to resolve an IMonitor instance lazily. Any failure is ignored so
+            // that logging infrastructure issues don't affect business logic.
+            try
+            {
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
+            }
+
+            // Emit entry log if monitor is available
+            if (monitor != null)
+            {
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "AuthenticationScheme.CreateOpenStandardForAuthorizationBearerTokenScheme started",
+                        correlationIdentifier,
+                        null));
+            }
+
+            try
+            {
+                AuthenticationScheme result =
+                    new AuthenticationScheme()
+                    {
+                        AuthenticationType =
+                                AuthenticationScheme.AuthenticationTypeResourceValueOpenStandardForAuthenticationBearerToken,
+                        Name =
+                                AuthenticationScheme.NameOpenStandardForAuthenticationBearerToken,
+                        Description =
+                                AuthenticationScheme.DescriptionOpenStandardForAuthenticationBearerToken,
+                        DocumentationResource =
+                                AuthenticationScheme.DocumentationResourceOpenStandardForAuthenticationBearerToken.Value,
+                        SpecificationResource =
+                                AuthenticationScheme.SpecificationResourceOpenStandardForAuthenticationBearerToken.Value
+                    };
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
                 {
-                    AuthenticationType =
-                            AuthenticationScheme.AuthenticationTypeResourceValueOpenStandardForAuthenticationBearerToken,
-                    Name =
-                            AuthenticationScheme.NameOpenStandardForAuthenticationBearerToken,
-                    Description =
-                            AuthenticationScheme.DescriptionOpenStandardForAuthenticationBearerToken,
-                    DocumentationResource =
-                            AuthenticationScheme.DocumentationResourceOpenStandardForAuthenticationBearerToken.Value,
-                    SpecificationResource =
-                            AuthenticationScheme.SpecificationResourceOpenStandardForAuthenticationBearerToken.Value
-                };
-            return result;
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "AuthenticationScheme.CreateOpenStandardForAuthorizationBearerTokenScheme finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
+            }
         }
     }
 }

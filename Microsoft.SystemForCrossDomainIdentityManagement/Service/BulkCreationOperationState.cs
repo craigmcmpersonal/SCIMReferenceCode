@@ -6,6 +6,9 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Globalization;
     using System.Linq;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     internal class BulkCreationOperationState : BulkOperationStateBase<Resource>, IBulkCreationOperationState
     {
@@ -212,52 +215,112 @@ namespace Microsoft.SCIM
 
         public override void Complete(BulkResponseOperation response)
         {
-            if (null == response)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of Complete
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Resolve monitor lazily to avoid mandatory dependency
+            try
             {
-                throw new ArgumentNullException(nameof(response));
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            if (!this.typedContext.Subordinates.Any())
+            // Emit entry log
+            if (monitor != null)
             {
-                base.Complete(response);
-                return;
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "BulkCreationOperationState.Complete started – operation id = {0}",
+                        correlationIdentifier,
+                        null,
+                        this.Operation == null ? "null" : this.Operation.Identifier));
             }
 
-            if
-            (
-                    this.Context.State != this.Context.PreparedState
-                && this.typedContext.State != this.typedContext.PendingState
-            )
+            try
             {
-                throw new InvalidOperationException(
-                    SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidStateTransition);
-            }
-
-            IBulkOperationState<Resource> nextState;
-            if (response.Response is ErrorResponse)
-            {
-                nextState = this.Context.FaultedState;
-            }
-            else if (this.typedContext.Subordinates.Any((IBulkUpdateOperationContext item) => !item.Completed))
-            {
-                nextState = this.typedContext.PendingState;
-            }
-            else
-            {
-                nextState = this.Context.ProcessedState;
-            }
-
-            if (this == nextState)
-            {
-                if (this != this.typedContext.PendingState || null == this.Response)
+                if (null == response)
                 {
-                    this.Response = response;
+                    throw new ArgumentNullException(nameof(response));
                 }
-                this.Context.State = this;
+
+                if (!this.typedContext.Subordinates.Any())
+                {
+                    base.Complete(response);
+                    return;
+                }
+
+                if
+                (
+                        this.Context.State != this.Context.PreparedState
+                    && this.typedContext.State != this.typedContext.PendingState
+                )
+                {
+                    throw new InvalidOperationException(
+                        SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidStateTransition);
+                }
+
+                IBulkOperationState<Resource> nextState;
+                if (response.Response is ErrorResponse)
+                {
+                    nextState = this.Context.FaultedState;
+                }
+                else if (this.typedContext.Subordinates.Any((IBulkUpdateOperationContext item) => !item.Completed))
+                {
+                    nextState = this.typedContext.PendingState;
+                }
+                else
+                {
+                    nextState = this.Context.ProcessedState;
+                }
+
+                if (this == nextState)
+                {
+                    if (this != this.typedContext.PendingState || null == this.Response)
+                    {
+                        this.Response = response;
+                    }
+                    this.Context.State = this;
+                }
+                else
+                {
+                    nextState.Complete(response);
+                }
             }
-            else
+            catch (Exception ex)
             {
-                nextState.Complete(response);
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "BulkCreationOperationState.Complete finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
             }
         }
 

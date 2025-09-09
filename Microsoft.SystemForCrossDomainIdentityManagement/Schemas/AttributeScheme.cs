@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -8,6 +8,9 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Runtime.Serialization;
     using System.Linq;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     [DataContract]
     public sealed class AttributeScheme
@@ -276,19 +279,80 @@ namespace Microsoft.SCIM
         }
         private void AddItemFunction<T>(T item, List<T> itemCollection, Func<bool> containsFunction)
         {
-            if (null == item)
-            {
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of AddItemFunction
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
 
-                throw new ArgumentNullException(nameof(item));
-            }
-            if (!containsFunction())
+            // Attempt to resolve an IMonitor instance lazily. Any failure is ignored so
+            // that logging infrastructure issues don't affect business logic.
+            try
             {
-                lock (this.thisLock)
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
+            }
+
+            // Emit entry log if monitor is available
+            if (monitor != null)
+            {
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "AttributeScheme.AddItemFunction started – item = {0}",
+                        correlationIdentifier,
+                        null,
+                        item == null ? "null" : item.ToString()));
+            }
+
+            try
+            {
+                if (null == item)
                 {
-                    if (!containsFunction())
+
+                    throw new ArgumentNullException(nameof(item));
+                }
+                if (!containsFunction())
+                {
+                    lock (this.thisLock)
                     {
-                        itemCollection.Add(item);
+                        if (!containsFunction())
+                        {
+                            itemCollection.Add(item);
+                        }
                     }
+                }
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "AttributeScheme.AddItemFunction finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
                 }
             }
         }

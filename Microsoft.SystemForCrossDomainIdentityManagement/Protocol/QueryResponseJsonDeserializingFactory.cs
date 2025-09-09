@@ -8,6 +8,9 @@ namespace Microsoft.SCIM
     using System.Collections;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     public sealed class QueryResponseJsonDeserializingFactory<T> :
         ProtocolJsonDeserializingFactory<QueryResponse<T>>
@@ -27,49 +30,110 @@ namespace Microsoft.SCIM
 
         public override QueryResponse<T> Create(IReadOnlyDictionary<string, object> json)
         {
-            if (null == json)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of Create
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Attempt to resolve an IMonitor instance lazily. Any failure is ignored so
+            // that logging infrastructure issues don't affect business logic.
+            try
             {
-                throw new ArgumentNullException(nameof(json));
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            if (!typeof(T).IsAbstract)
+            // Emit entry log if monitor is available
+            if (monitor != null)
             {
-                QueryResponse<T> result = base.Create(json);
-                return result;
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "QueryResponseJsonDeserializingFactory.Create started – json null = {0}",
+                        correlationIdentifier,
+                        null,
+                        json == null ? "true" : "false"));
             }
-            else
+
+            try
             {
-                IReadOnlyDictionary<string, object> normalizedJson = this.Normalize(json);
-                IReadOnlyDictionary<string, object> metadataJson =
-                    normalizedJson
-                    .Where(
-                        (KeyValuePair<string, object> item) =>
-                            !string.Equals(ProtocolAttributeNames.Resources, item.Key, StringComparison.OrdinalIgnoreCase))
-                    .ToDictionary(
-                        (KeyValuePair<string, object> item) =>
-                            item.Key,
-                        (KeyValuePair<string, object> item) =>
-                            item.Value);
-                QueryResponse<T> result = base.Create(metadataJson);
-                IReadOnlyCollection<KeyValuePair<string, object>> resourcesJson =
-                    normalizedJson
-                    .Where(
-                        (KeyValuePair<string, object> item) =>
-                            string.Equals(ProtocolAttributeNames.Resources, item.Key, StringComparison.OrdinalIgnoreCase))
-                    .ToArray();
-                if (resourcesJson.Any())
+                if (null == json)
                 {
-                    IEnumerable resourcesArray = (IEnumerable)resourcesJson.Single().Value;
-                    List<T> resources = new List<T>(result.TotalResults);
-                    foreach (object element in resourcesArray)
-                    {
-                        IReadOnlyDictionary<string, object> resourceJson = (IReadOnlyDictionary<string, object>)element;
-                        T resource = (T)this.JsonDeserializingFactory.Create(resourceJson);
-                        resources.Add(resource);
-                    }
-                    result.Resources = resources;
+                    throw new ArgumentNullException(nameof(json));
                 }
-                return result;
+
+                if (!typeof(T).IsAbstract)
+                {
+                    QueryResponse<T> resultInner = base.Create(json);
+                    return resultInner;
+                }
+                else
+                {
+                    IReadOnlyDictionary<string, object> normalizedJson = this.Normalize(json);
+                    IReadOnlyDictionary<string, object> metadataJson =
+                        normalizedJson
+                        .Where(
+                            (KeyValuePair<string, object> item) =>
+                                !string.Equals(ProtocolAttributeNames.Resources, item.Key, StringComparison.OrdinalIgnoreCase))
+                        .ToDictionary(
+                            (KeyValuePair<string, object> item) =>
+                                item.Key,
+                            (KeyValuePair<string, object> item) =>
+                                item.Value);
+                    QueryResponse<T> resultInner = base.Create(metadataJson);
+                    IReadOnlyCollection<KeyValuePair<string, object>> resourcesJson =
+                        normalizedJson
+                        .Where(
+                            (KeyValuePair<string, object> item) =>
+                                string.Equals(ProtocolAttributeNames.Resources, item.Key, StringComparison.OrdinalIgnoreCase))
+                        .ToArray();
+                    if (resourcesJson.Any())
+                    {
+                        IEnumerable resourcesArray = (IEnumerable)resourcesJson.Single().Value;
+                        List<T> resources = new List<T>(resultInner.TotalResults);
+                        foreach (object element in resourcesArray)
+                        {
+                            IReadOnlyDictionary<string, object> resourceJson = (IReadOnlyDictionary<string, object>)element;
+                            T resource = (T)this.JsonDeserializingFactory.Create(resourceJson);
+                            resources.Add(resource);
+                        }
+                        resultInner.Resources = resources;
+                    }
+                    return resultInner;
+                }
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "QueryResponseJsonDeserializingFactory.Create finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
             }
         }
     }

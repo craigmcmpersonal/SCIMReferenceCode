@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -9,6 +9,9 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Linq;
     using System.Threading;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     public sealed class SchematizedJsonDeserializingFactory : SchematizedJsonDeserializingFactoryBase
     {
@@ -145,49 +148,109 @@ namespace Microsoft.SCIM
        
         public override Schematized Create(IReadOnlyDictionary<string, object> json)
         {
-            if (null == json)
+            // -------------------------------------------------------------
+            // Detailed logging injected at entry/exit of Create
+            // -------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Attempt to resolve an IMonitor instance lazily. Any failure is ignored so
+            // that logging infrastructure issues don't affect business logic.
+            try
             {
-                return null;
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            IReadOnlyDictionary<string, object> normalizedJson = this.Normalize(json);
-            if (!normalizedJson.TryGetValue(AttributeNames.Schemas, out object value))
+            if (monitor != null)
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementProtocolResources.ExceptionUnidentifiableSchema);
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "SchematizedJsonDeserializingFactory.Create started – json is null = {0}",
+                        correlationIdentifier,
+                        null,
+                        json == null ? "true" : "false"));
             }
 
-            IReadOnlyCollection<string> schemaIdentifiers;
-
-            switch (value)
+            try
             {
-                case IEnumerable schemas:
-                    schemaIdentifiers = schemas.ToCollection<string>();
-                    break;
-                default:
-                    throw new ArgumentException(
-                        SystemForCrossDomainIdentityManagementProtocolResources.ExceptionUnidentifiableSchema);
-            }
+                if (null == json)
+                {
+                    return null;
+                }
+
+                IReadOnlyDictionary<string, object> normalizedJson = this.Normalize(json);
+                if (!normalizedJson.TryGetValue(AttributeNames.Schemas, out object value))
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementProtocolResources.ExceptionUnidentifiableSchema);
+                }
+
+                IReadOnlyCollection<string> schemaIdentifiers;
+
+                switch (value)
+                {
+                    case IEnumerable schemas:
+                        schemaIdentifiers = schemas.ToCollection<string>();
+                        break;
+                    default:
+                        throw new ArgumentException(
+                            SystemForCrossDomainIdentityManagementProtocolResources.ExceptionUnidentifiableSchema);
+                }
 
 #pragma warning disable IDE0018 // Inline variable declaration
-            Schematized result;
+                Schematized result;
 #pragma warning restore IDE0018 // Inline variable declaration
-            if (this.TryCreateResourceFrom(normalizedJson, schemaIdentifiers, out result))
-            {
-                return result;
-            }
+                if (this.TryCreateResourceFrom(normalizedJson, schemaIdentifiers, out result))
+                {
+                    return result;
+                }
 
-            if (this.TryCreateProtocolObjectFrom(normalizedJson, schemaIdentifiers, out result))
-            {
-                return result;
-            }
+                if (this.TryCreateProtocolObjectFrom(normalizedJson, schemaIdentifiers, out result))
+                {
+                    return result;
+                }
 
-            if (this.TryCreateExtensionObjectFrom(normalizedJson, schemaIdentifiers, out result))
-            {
-                return result;
-            }
+                if (this.TryCreateExtensionObjectFrom(normalizedJson, schemaIdentifiers, out result))
+                {
+                    return result;
+                }
 
-            string allSchemaIdentifiers = string.Join(Environment.NewLine, schemaIdentifiers);
-            throw new NotSupportedException(allSchemaIdentifiers);
+                string allSchemaIdentifiers = string.Join(Environment.NewLine, schemaIdentifiers);
+                throw new NotSupportedException(allSchemaIdentifiers);
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "SchematizedJsonDeserializingFactory.Create finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
+            }
         }
 
         private static ISchematizedJsonDeserializingFactory<PatchRequest2> InitializePatchSerializer()

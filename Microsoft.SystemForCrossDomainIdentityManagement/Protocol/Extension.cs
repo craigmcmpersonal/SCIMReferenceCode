@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -6,6 +6,9 @@ namespace Microsoft.SCIM
 {
     using System;
     using System.Net.Http;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     public abstract class Extension : IExtension
     {
@@ -76,17 +79,80 @@ namespace Microsoft.SCIM
 
         public virtual bool Supports(HttpRequestMessage request)
         {
-            if (request == null)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of Supports
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            bool result = false;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Attempt to resolve an IMonitor instance lazily. Any failure is ignored so
+            // that logging infrastructure issues don't affect business logic.
+            try
             {
-                throw new ArgumentNullException(nameof(request));
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            bool result =
-                request.RequestUri?.AbsolutePath?.EndsWith(
-                       this.Path,
-                       StringComparison.OrdinalIgnoreCase) == true;
+            // Emit entry log if monitor is available
+            if (monitor != null)
+            {
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "Extension.Supports started – evaluating request for path {0}",
+                        correlationIdentifier,
+                        null,
+                        request?.RequestUri?.AbsolutePath));
+            }
 
-            return result;
+            try
+            {
+                if (request == null)
+                {
+                    throw new ArgumentNullException(nameof(request));
+                }
+
+                result =
+                    request.RequestUri?.AbsolutePath?.EndsWith(
+                           this.Path,
+                           StringComparison.OrdinalIgnoreCase) == true;
+
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "Extension.Supports finished – duration {0} ms, result {1}, exception: {2}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            result,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
+            }
         }
     }
 }

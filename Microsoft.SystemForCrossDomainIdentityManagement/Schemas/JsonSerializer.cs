@@ -9,6 +9,9 @@ namespace Microsoft.SCIM
     using System.IO;
     using System.Runtime.Serialization;
     using System.Runtime.Serialization.Json;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     internal class JsonSerializer : IJsonSerializable
     {
@@ -37,43 +40,109 @@ namespace Microsoft.SCIM
 
         public Dictionary<string, object> ToJson()
         {
-            Type type = this.dataContractValue.GetType();
-            DataContractJsonSerializer serializer =
-                new DataContractJsonSerializer(type, JsonSerializer.SerializerSettings.Value);
+            // -------------------------------------------------------------
+            // Detailed logging injected at entry/exit of ToJson
+            // -------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
 
-            string json;
-            MemoryStream stream = null;
+            // Attempt to resolve an IMonitor instance lazily so that logging
+            // infrastructure issues never impact business logic.
             try
             {
-                stream = new MemoryStream();
-                serializer.WriteObject(stream, this.dataContractValue);
-                stream.Position = 0;
-                StreamReader streamReader = null;
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
+            }
+
+            // Emit entry log if monitor is available
+            if (monitor != null)
+            {
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "JsonSerializer.ToJson started – data contract type: {0}",
+                        correlationIdentifier,
+                        null,
+                        this.dataContractValue?.GetType()?.FullName));
+            }
+
+            Dictionary<string, object> result = null;
+
+            try
+            {
+                Type type = this.dataContractValue.GetType();
+                DataContractJsonSerializer serializer =
+                    new DataContractJsonSerializer(type, JsonSerializer.SerializerSettings.Value);
+
+                string json;
+                MemoryStream stream = null;
                 try
                 {
-                    streamReader = new StreamReader(stream);
-                    stream = null;
-                    json = streamReader.ReadToEnd();
+                    stream = new MemoryStream();
+                    serializer.WriteObject(stream, this.dataContractValue);
+                    stream.Position = 0;
+                    StreamReader streamReader = null;
+                    try
+                    {
+                        streamReader = new StreamReader(stream);
+                        stream = null;
+                        json = streamReader.ReadToEnd();
+                    }
+                    finally
+                    {
+                        if (streamReader != null)
+                        {
+                            streamReader.Close();
+                            streamReader = null;
+                        }
+                    }
                 }
                 finally
                 {
-                    if (streamReader != null)
+                    if (stream != null)
                     {
-                        streamReader.Close();
-                        streamReader = null;
+                        stream.Close();
+                        stream = null;
                     }
                 }
+
+                result = JsonFactory.Instance.Create(json, true);
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
             }
             finally
             {
-                if (stream != null)
+                stopwatch.Stop();
+                long elapsedNanoseconds = (long)(stopwatch.ElapsedTicks * (1_000_000_000.0 / Stopwatch.Frequency));
+
+                if (monitor != null)
                 {
-                    stream.Close();
-                    stream = null;
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "JsonSerializer.ToJson finished – duration={0}ns, exception={1}",
+                            correlationIdentifier,
+                            null,
+                            elapsedNanoseconds,
+                            caughtException != null ? caughtException.Message : "none"));
                 }
             }
 
-            Dictionary<string, object> result = JsonFactory.Instance.Create(json, true);
             return result;
         }
     }

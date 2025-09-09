@@ -8,6 +8,9 @@ namespace Microsoft.SCIM
     using System.Collections;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     public abstract class PatchRequest2DeserializingFactory<TPatchRequest, TOperation> :
         ProtocolJsonDeserializingFactory<TPatchRequest>,
@@ -17,25 +20,85 @@ namespace Microsoft.SCIM
     {
         public override TPatchRequest Create(IReadOnlyDictionary<string, object> json)
         {
-            Dictionary<string, object> normalized =
-                this.Normalize(json)
-                .ToDictionary(
-                    (KeyValuePair<string, object> item) => item.Key,
-                    (KeyValuePair<string, object> item) => item.Value);
-            if (normalized.TryGetValue(ProtocolAttributeNames.Operations, out object operations))
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of Create
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Resolve IMonitor lazily to avoid hard dependency on DI in this class
+            try
             {
-                normalized.Remove(ProtocolAttributeNames.Operations);
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
             }
-            TPatchRequest result = base.Create(normalized);
-            if (operations != null)
+            catch
             {
-                IReadOnlyCollection<PatchOperation2Base> patchOperations =
-                    PatchRequest2DeserializingFactory<TPatchRequest, TOperation>.Deserialize(operations);
-                foreach (PatchOperation2Base patchOperation in patchOperations)
+                // If resolving the monitor fails, continue without logging to avoid impacting business logic
+                monitor = null;
+            }
+
+            // Emit entry log if monitor is available
+            if (monitor != null)
+            {
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "PatchRequest2DeserializingFactory.Create started – json count = " + (json == null ? "null" : json.Count.ToString()),
+                        correlationIdentifier,
+                        null));
+            }
+
+            TPatchRequest result = default;
+            try
+            {
+                Dictionary<string, object> normalized =
+                    this.Normalize(json)
+                    .ToDictionary(
+                        (KeyValuePair<string, object> item) => item.Key,
+                        (KeyValuePair<string, object> item) => item.Value);
+                if (normalized.TryGetValue(ProtocolAttributeNames.Operations, out object operations))
                 {
-                    result.AddOperation(patchOperation as TOperation);
+                    normalized.Remove(ProtocolAttributeNames.Operations);
+                }
+                result = base.Create(normalized);
+                if (operations != null)
+                {
+                    IReadOnlyCollection<PatchOperation2Base> patchOperations =
+                        PatchRequest2DeserializingFactory<TPatchRequest, TOperation>.Deserialize(operations);
+                    foreach (PatchOperation2Base patchOperation in patchOperations)
+                    {
+                        result.AddOperation(patchOperation as TOperation);
+                    }
                 }
             }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "PatchRequest2DeserializingFactory.Create finished – duration " + stopwatch.Elapsed.TotalMilliseconds + " ms, exception: " + (caughtException != null ? caughtException.Message : "none"),
+                            correlationIdentifier,
+                            null));
+                }
+            }
+
             return result;
         }
 

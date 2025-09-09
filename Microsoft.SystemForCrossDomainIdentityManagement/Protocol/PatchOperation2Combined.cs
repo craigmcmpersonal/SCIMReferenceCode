@@ -9,6 +9,9 @@ namespace Microsoft.SCIM
     using System.Globalization;
     using System.Linq;
     using System.Runtime.Serialization;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
     using Newtonsoft.Json;
 
     [DataContract]
@@ -30,23 +33,86 @@ namespace Microsoft.SCIM
         }
         public static PatchOperation2Combined Create(OperationName operationName, string pathExpression, string value)
         {
-            if (string.IsNullOrWhiteSpace(pathExpression))
+            // -----------------------------------------------------------
+            // Detailed logging injected at entry/exit of Create
+            // -----------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Attempt to resolve an IMonitor instance lazily. Any failure is
+            // ignored so that logging infrastructure issues don't affect
+            // business logic.
+            try
             {
-                throw new ArgumentNullException(nameof(pathExpression));
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            if (string.IsNullOrWhiteSpace(value))
+            // Emit entry log if monitor is available
+            if (monitor != null)
             {
-                throw new ArgumentNullException(nameof(value));
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "PatchOperation2Combined.Create started – operationName={0}, pathExpression={1}",
+                        correlationIdentifier,
+                        null,
+                        operationName.ToString(),
+                        pathExpression));
             }
 
-            OperationValue operationValue = new OperationValue();
-            operationValue.Value = value;
+            try
+            {
+                if (string.IsNullOrWhiteSpace(pathExpression))
+                {
+                    throw new ArgumentNullException(nameof(pathExpression));
+                }
 
-            PatchOperation2Combined result = new PatchOperation2Combined(operationName, pathExpression);
-            result.Value = JsonConvert.SerializeObject(operationValue);
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    throw new ArgumentNullException(nameof(value));
+                }
 
-            return result;
+                OperationValue operationValue = new OperationValue();
+                operationValue.Value = value;
+
+                PatchOperation2Combined result = new PatchOperation2Combined(operationName, pathExpression);
+                result.Value = JsonConvert.SerializeObject(operationValue);
+
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "PatchOperation2Combined.Create finished – duration={0} ms, exception={1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
+            }
         }
 
         public string Value

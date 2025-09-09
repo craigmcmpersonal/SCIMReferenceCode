@@ -10,6 +10,9 @@ namespace Microsoft.SCIM.WebHostSample.Provider
     using System.Threading.Tasks;
     using System.Web.Http;
     using Microsoft.SCIM;
+    using System.Diagnostics; // Added for Stopwatch
+    using Microsoft.Extensions.DependencyInjection; // Added for GetRequiredService
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     public class InMemoryGroupProvider : ProviderBase
     {
@@ -22,38 +25,100 @@ namespace Microsoft.SCIM.WebHostSample.Provider
 
         public override Task<Resource> CreateAsync(Resource resource, string correlationIdentifier)
         {
-            if (resource.Identifier != null)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of CreateAsync
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+
+            try
             {
-                throw new HttpResponseException(HttpStatusCode.BadRequest);
+                // Resolve an IMonitor instance lazily from the current request services.
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                // Swallow any exception while trying to obtain the monitor; we don't
+                // want logging infrastructure failures to impact the business logic.
+                monitor = null;
             }
 
-            Core2Group group = resource as Core2Group;
-
-            if (string.IsNullOrWhiteSpace(group.DisplayName))
+            // Emit entry log if we successfully obtained a monitor
+            if (monitor != null)
             {
-                throw new HttpResponseException(HttpStatusCode.BadRequest);
+                Core2Group tempGroup = resource as Core2Group;
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "InMemoryGroupProvider.CreateAsync started – DisplayName={0}",
+                        correlationIdentifier,
+                        null,
+                        tempGroup != null ? tempGroup.DisplayName : "null"));
             }
 
-            IEnumerable<Core2Group> exisitingGroups = this.storage.Groups.Values;
-            if
-            (
-                exisitingGroups.Any(
-                    (Core2Group exisitingGroup) =>
-                        string.Equals(exisitingGroup.DisplayName, group.DisplayName, StringComparison.Ordinal))
-            )
+            try
             {
-                throw new HttpResponseException(HttpStatusCode.Conflict);
+                if (resource.Identifier != null)
+                {
+                    throw new HttpResponseException(HttpStatusCode.BadRequest);
+                }
+
+                Core2Group group = resource as Core2Group;
+
+                if (string.IsNullOrWhiteSpace(group.DisplayName))
+                {
+                    throw new HttpResponseException(HttpStatusCode.BadRequest);
+                }
+
+                IEnumerable<Core2Group> exisitingGroups = this.storage.Groups.Values;
+                if
+                (
+                    exisitingGroups.Any(
+                        (Core2Group exisitingGroup) =>
+                            string.Equals(exisitingGroup.DisplayName, group.DisplayName, StringComparison.Ordinal))
+                )
+                {
+                    throw new HttpResponseException(HttpStatusCode.Conflict);
+                }
+                //Update Metadata
+                DateTime created = DateTime.UtcNow;
+                group.Metadata.Created = created;
+                group.Metadata.LastModified = created;
+
+                string resourceIdentifier = Guid.NewGuid().ToString();
+                resource.Identifier = resourceIdentifier;
+                this.storage.Groups.Add(resourceIdentifier, group);
+
+                return Task.FromResult(resource);
             }
-            //Update Metadata
-            DateTime created = DateTime.UtcNow;
-            group.Metadata.Created = created;
-            group.Metadata.LastModified = created;
-
-            string resourceIdentifier = Guid.NewGuid().ToString();
-            resource.Identifier = resourceIdentifier;
-            this.storage.Groups.Add(resourceIdentifier, group);
-
-            return Task.FromResult(resource);
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "InMemoryGroupProvider.CreateAsync finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
+            }
         }
 
         public override Task DeleteAsync(IResourceIdentifier resourceIdentifier, string correlationIdentifier)

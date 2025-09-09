@@ -9,6 +9,7 @@ namespace Microsoft.SCIM
     using System.Web.Http;
     using Microsoft.AspNetCore.Authorization;
     using Microsoft.AspNetCore.Mvc;
+    using System.Diagnostics;
 
     [Route(ServiceConstants.RouteSchemas)]
     [Authorize]
@@ -23,6 +24,20 @@ namespace Microsoft.SCIM
         public QueryResponseBase Get()
         {
             string correlationIdentifier = null;
+            string localCorrelationIdentifier = Guid.NewGuid().ToString();
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+
+            // Emit start log
+            if (this.TryGetMonitor(out IMonitor startMonitor))
+            {
+                IInformationNotification startNotification =
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "SchemasController.Get started – retrieving schema collection",
+                        localCorrelationIdentifier,
+                        ServiceNotificationIdentifiers.SchemasControllerGetArgumentException + 1);
+                startMonitor.Inform(startNotification);
+            }
 
             try
             {
@@ -50,6 +65,7 @@ namespace Microsoft.SCIM
             }
             catch (ArgumentException argumentException)
             {
+                caughtException = argumentException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -64,6 +80,7 @@ namespace Microsoft.SCIM
             }
             catch (NotImplementedException notImplementedException)
             {
+                caughtException = notImplementedException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -78,6 +95,7 @@ namespace Microsoft.SCIM
             }
             catch (NotSupportedException notSupportedException)
             {
+                caughtException = notSupportedException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -92,6 +110,7 @@ namespace Microsoft.SCIM
             }
             catch (Exception exception)
             {
+                caughtException = exception;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -103,6 +122,23 @@ namespace Microsoft.SCIM
                 }
 
                 throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+
+                if (this.TryGetMonitor(out IMonitor finishMonitor))
+                {
+                    string exceptionDetails = null == caughtException ? "None" : caughtException.GetType().FullName + ": " + caughtException.Message;
+                    IInformationNotification finishNotification =
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "SchemasController.Get finished in {0} ms. Exception: {1}",
+                            localCorrelationIdentifier,
+                            ServiceNotificationIdentifiers.SchemasControllerGetArgumentException + 2,
+                            stopwatch.Elapsed.TotalMilliseconds.ToString(),
+                            exceptionDetails);
+                    finishMonitor.Inform(finishNotification);
+                }
             }
         }
     }

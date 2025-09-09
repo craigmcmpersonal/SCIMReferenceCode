@@ -6,6 +6,9 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Net.Http;
     using System.Threading.Tasks;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     public abstract class ProviderAdapterTemplate<T> : IProviderAdapter<T> where T : Resource
     {
@@ -24,25 +27,92 @@ namespace Microsoft.SCIM
 
         public virtual async Task<Resource> Create(HttpRequestMessage request, Resource resource, string correlationIdentifier)
         {
-            if (null == request)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of Create
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            Resource result = null;
+
+            // Lazily resolve IMonitor so that logging is best-effort and does not
+            // introduce additional constructor dependencies for this class.
+            IMonitor monitor = null;
+            try
             {
-                throw new ArgumentNullException(nameof(request));
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            if (null == resource)
+            // Use the supplied correlation identifier when possible; otherwise
+            // generate a new one to ensure that every log line can be related.
+            string effectiveCorrelationId = string.IsNullOrWhiteSpace(correlationIdentifier)
+                ? Guid.NewGuid().ToString()
+                : correlationIdentifier;
+
+            // Emit entry log if a monitor instance is available
+            if (monitor != null)
             {
-                throw new ArgumentNullException(nameof(resource));
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "ProviderAdapterTemplate.Create started – resource identifier = {0}",
+                        effectiveCorrelationId,
+                        null,
+                        resource == null ? "null" : resource.Identifier));
             }
 
-            if (string.IsNullOrWhiteSpace(correlationIdentifier))
+            try
             {
-                throw new ArgumentNullException(nameof(correlationIdentifier));
-            }
+                if (null == request)
+                {
+                    throw new ArgumentNullException(nameof(request));
+                }
 
-            IReadOnlyCollection<IExtension> extensions = this.ReadExtensions();
-            IRequest<Resource> creationRequest = new CreationRequest(request, resource, correlationIdentifier, extensions);
-            Resource result = await this.Provider.CreateAsync(creationRequest).ConfigureAwait(false);
-            return result;
+                if (null == resource)
+                {
+                    throw new ArgumentNullException(nameof(resource));
+                }
+
+                if (string.IsNullOrWhiteSpace(correlationIdentifier))
+                {
+                    throw new ArgumentNullException(nameof(correlationIdentifier));
+                }
+
+                IReadOnlyCollection<IExtension> extensions = this.ReadExtensions();
+                IRequest<Resource> creationRequest = new CreationRequest(request, resource, correlationIdentifier, extensions);
+                result = await this.Provider.CreateAsync(creationRequest).ConfigureAwait(false);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            effectiveCorrelationId,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "ProviderAdapterTemplate.Create finished – duration {0} ms, exception: {1}",
+                            effectiveCorrelationId,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
+            }
         }
 
         public virtual IResourceIdentifier CreateResourceIdentifier(string identifier)

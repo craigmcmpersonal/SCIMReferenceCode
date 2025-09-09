@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -10,6 +10,9 @@ namespace Microsoft.SCIM
     using System.Linq;
     using System.Text;
     using System.Text.RegularExpressions;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     // Parses filter expressions into a doubly-linked list.
     // A collection of IFilter objects can be obtained from the fully-parsed expression.
@@ -43,7 +46,7 @@ namespace Microsoft.SCIM
         private const string PatternGroupLevelUp = "levelUp";
         private const string PatternGroupOperator = "operator";
         private const string PatternGroupRight = "right";
-        // (?<levelUp>\(*)?(?<left>(\S)*)(\s*(?<operator>bitAnd|eq|ne|co|sw|ew|ge|gt|isMemberOf|lt|matchesExpression|le|notBitAnd|notMatchesExpression)\s*(?<right>(.)*))?
+        // (?<levelUp>(\*)?(?<left>(\S)*)(\s*(?<operator>bitAnd|eq|ne|co|sw|ew|ge|gt|isMemberOf|lt|matchesExpression|le|notBitAnd|notMatchesExpression)\s*(?<right>(.)*))?
         private const string PatternTemplate =
             @"(?<" +
             FilterExpression.PatternGroupLevelUp +
@@ -396,124 +399,187 @@ namespace Microsoft.SCIM
         // Those cases are documented by comments below.
         private IReadOnlyCollection<IFilter> Convert()
         {
-            List<IFilter> result = new List<IFilter>();
-            IFilter thisFilter = this.ToFilter();
-            result.Add(thisFilter);
-            FilterExpression current = this.next;
-            while (current != null)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of Convert
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IReadOnlyCollection<IFilter> outcome = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Attempt to resolve an IMonitor instance lazily. Any failure is ignored so
+            // that logging infrastructure issues don't affect business logic.
+            try
             {
-                if (this.Level == current.Level)
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
+            }
+
+            if (monitor != null)
+            {
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "FilterExpression.Convert started – expression text = {0}",
+                        correlationIdentifier,
+                        null,
+                        this.Text));
+            }
+
+            try
+            {
+                List<IFilter> result = new List<IFilter>();
+                IFilter thisFilter = this.ToFilter();
+                result.Add(thisFilter);
+                FilterExpression current = this.next;
+                while (current != null)
                 {
-                    // The current clause has the same level number as the initial clause,
-                    // such as
-                    // b eq 2
-                    // in the expression
-                    // a eq 1 and b eq 2.
-                    IFilter filter = current.ToFilter();
-                    switch (current.Previous.logicalOperator)
+                    if (this.Level == current.Level)
                     {
-                        case LogicalOperatorValue.and:
-                            IFilter left = result.Last();
-                            FilterExpression.And(left, filter);
-                            break;
-                        case LogicalOperatorValue.or:
-                            result.Add(filter);
-                            break;
-                        default:
-                            string notSupported = Enum.GetName(typeof(LogicalOperatorValue), this.logicalOperator);
-                            throw new NotSupportedException(notSupported);
-                    }
-                    current = current.next;
-                }
-                else if (this.Level > current.Level)
-                {
-                    // The current clause has a lower level number than the initial clause,
-                    // such as
-                    // c eq 3
-                    // in the expression
-                    // (a eq 1 and b eq 2) or c eq 3.
-                    IReadOnlyCollection<IFilter> superiors = current.Convert();
-                    switch (current.Previous.logicalOperator)
-                    {
-                        case LogicalOperatorValue.and:
-                            IFilter superior = superiors.First();
-                            result = FilterExpression.And(result, superior).ToList();
-                            IReadOnlyCollection<IFilter> remainder = superiors.Skip(1).ToArray();
-                            result.AddRange(remainder);
-                            break;
-                        case LogicalOperatorValue.or:
-                            result.AddRange(superiors);
-                            break;
-                        default:
-                            string notSupported = Enum.GetName(typeof(LogicalOperatorValue), this.logicalOperator);
-                            throw new NotSupportedException(notSupported);
-                    }
-                    break;
-                }
-                else
-                {
-                    // The current clause has a higher level number than the initial clause,
-                    // such as
-                    // b eq 2
-                    // in the expression
-                    // a eq 1 and (b eq 2 or c eq 3) and (d eq 4 or e eq 5)
-                    //
-                    // In this case, the linked list is edited,
-                    // so that
-                    // c eq 3
-                    // has no next link,
-                    // while the next link of
-                    // a eq 1
-                    // refers to
-                    // d eq 4.
-                    // Thereby,
-                    // b eq 2 or c eq 3
-                    // can be converted to filters and combined with the filter composed from
-                    // a eq 1,
-                    // after which conversion will continue with the conversion of
-                    // d eq 4.
-                    // It is the change in group number between
-                    // c eq 3
-                    // and
-                    // d eq 4
-                    // that identifies the end of current group,
-                    // despite the two clauses having the same level number.
-                    //
-                    // It is because of the editing of the linked list that the public method,
-                    // ToFilters(),
-                    // makes a copy of the linked list before initiating conversion;
-                    // so that,
-                    // ToFilters()
-                    // can be called on a FilterExpression any number of times,
-                    // to yield the same output.
-                    FilterExpression subordinate = current;
-                    while (current != null && this.Level < current.Level && subordinate.Group == current.Group)
-                    {
+                        // The current clause has the same level number as the initial clause,
+                        // such as
+                        // b eq 2
+                        // in the expression
+                        // a eq 1 and b eq 2.
+                        IFilter filter = current.ToFilter();
+                        switch (current.Previous.logicalOperator)
+                        {
+                            case LogicalOperatorValue.and:
+                                IFilter left = result.Last();
+                                FilterExpression.And(left, filter);
+                                break;
+                            case LogicalOperatorValue.or:
+                                result.Add(filter);
+                                break;
+                            default:
+                                string notSupported = Enum.GetName(typeof(LogicalOperatorValue), this.logicalOperator);
+                                throw new NotSupportedException(notSupported);
+                        }
                         current = current.next;
                     }
-                    if (current != null)
+                    else if (this.Level > current.Level)
                     {
-                        current.Previous.next = null;
-                        subordinate.Previous.next = current;
+                        // The current clause has a lower level number than the initial clause,
+                        // such as
+                        // c eq 3
+                        // in the expression
+                        // (a eq 1 and b eq 2) or c eq 3.
+                        IReadOnlyCollection<IFilter> superiors = current.Convert();
+                        switch (current.Previous.logicalOperator)
+                        {
+                            case LogicalOperatorValue.and:
+                                IFilter superior = superiors.First();
+                                result = FilterExpression.And(result, superior).ToList();
+                                IReadOnlyCollection<IFilter> remainder = superiors.Skip(1).ToArray();
+                                result.AddRange(remainder);
+                                break;
+                            case LogicalOperatorValue.or:
+                                result.AddRange(superiors);
+                                break;
+                            default:
+                                string notSupported = Enum.GetName(typeof(LogicalOperatorValue), this.logicalOperator);
+                                throw new NotSupportedException(notSupported);
+                        }
+                        break;
                     }
-                    IReadOnlyCollection<IFilter> subordinates = subordinate.Convert();
-                    switch (subordinate.Previous.logicalOperator)
+                    else
                     {
-                        case LogicalOperatorValue.and:
-                            IFilter superior = result.Last();
-                            IReadOnlyCollection<IFilter> merged = FilterExpression.And(superior, subordinates);
-                            result.AddRange(merged);
-                            break;
-                        case LogicalOperatorValue.or:
-                            result.AddRange(subordinates);
-                            break;
-                        default:
-                            string notSupported = Enum.GetName(typeof(LogicalOperatorValue), this.logicalOperator);
-                            throw new NotSupportedException(notSupported);
+                        // The current clause has a higher level number than the initial clause,
+                        // such as
+                        // b eq 2
+                        // in the expression
+                        // a eq 1 and (b eq 2 or c eq 3) and (d eq 4 or e eq 5)
+                        //
+                        // In this case, the linked list is edited,
+                        // so that
+                        // c eq 3
+                        // has no next link,
+                        // while the next link of
+                        // a eq 1
+                        // refers to
+                        // d eq 4.
+                        // Thereby,
+                        // b eq 2 or c eq 3
+                        // can be converted to filters and combined with the filter composed from
+                        // a eq 1,
+                        // after which conversion will continue with the conversion of
+                        // d eq 4.
+                        // It is the change in group number between
+                        // c eq 3
+                        // and
+                        // d eq 4
+                        // that identifies the end of current group,
+                        // despite the two clauses having the same level number.
+                        //
+                        // It is because of the editing of the linked list that the public method,
+                        // ToFilters(),
+                        // makes a copy of the linked list before initiating conversion;
+                        // so that,
+                        // ToFilters()
+                        // can be called on a FilterExpression any number of times,
+                        // to yield the same output.
+                        FilterExpression subordinate = current;
+                        while (current != null && this.Level < current.Level && subordinate.Group == current.Group)
+                        {
+                            current = current.next;
+                        }
+                        if (current != null)
+                        {
+                            current.Previous.next = null;
+                            subordinate.Previous.next = current;
+                        }
+                        IReadOnlyCollection<IFilter> subordinates = subordinate.Convert();
+                        switch (subordinate.Previous.logicalOperator)
+                        {
+                            case LogicalOperatorValue.and:
+                                IFilter superior = result.Last();
+                                IReadOnlyCollection<IFilter> merged = FilterExpression.And(superior, subordinates);
+                                result.AddRange(merged);
+                                break;
+                            case LogicalOperatorValue.or:
+                                result.AddRange(subordinates);
+                                break;
+                            default:
+                                string notSupported = Enum.GetName(typeof(LogicalOperatorValue), this.logicalOperator);
+                                throw new NotSupportedException(notSupported);
+                        }
                     }
                 }
+                outcome = result;
             }
-            return result;
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "FilterExpression.Convert finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
+            }
+
+            return outcome;
         }
 
         private void Initialize(Group left, Group @operator, Group right)
@@ -697,7 +763,7 @@ namespace Microsoft.SCIM
         // a = Hello, World!,
         // is accepted,
         // whereas the expression should be,
-        // a = "Hello, World!".
+        // a = \"Hello, World!\".
         private static bool TryParse(string input, out string comparisonValue)
         {
             comparisonValue = null;

@@ -12,6 +12,7 @@ namespace Microsoft.SCIM
     using System.Net.Http;
     using System.Threading.Tasks;
     using System.Web.Http;
+    using System.Diagnostics; // Added for Stopwatch
 
     [Route(ServiceConstants.RouteBulk)]
     [Authorize]
@@ -25,7 +26,21 @@ namespace Microsoft.SCIM
 
         public async Task<BulkResponse2> Post([FromBody] BulkRequest2 bulkRequest)
         {
-            string correlationIdentifier = null;
+            // Correlation identifier will be updated once the request identifier is retrieved, but we want a value now for entry logging
+            string correlationIdentifier = Guid.NewGuid().ToString();
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception capturedException = null;
+
+            // Entry log – the operation is about to start
+            if (this.TryGetMonitor(out IMonitor entryMonitor))
+            {
+                IInformationNotification startNotification =
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "BulkRequestController.Post started. Preparing to process a bulk request.",
+                        correlationIdentifier,
+                        ServiceNotificationIdentifiers.BulkRequest2ControllerPostException + 1);
+                entryMonitor.Inform(startNotification);
+            }
 
             try
             {
@@ -50,10 +65,10 @@ namespace Microsoft.SCIM
                 IRequest<BulkRequest2> request2 = new BulkRequest(request, bulkRequest, correlationIdentifier, extensions);
                 BulkResponse2 result = await provider.ProcessAsync(request2).ConfigureAwait(false);
                 return result;
-                
             }
             catch (ArgumentException argumentException)
             {
+                capturedException = argumentException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -68,6 +83,7 @@ namespace Microsoft.SCIM
             }
             catch (NotImplementedException notImplementedException)
             {
+                capturedException = notImplementedException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -81,6 +97,7 @@ namespace Microsoft.SCIM
             }
             catch (NotSupportedException notSupportedException)
             {
+                capturedException = notSupportedException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -95,6 +112,7 @@ namespace Microsoft.SCIM
             }
             catch (Exception exception)
             {
+                capturedException = exception;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -106,6 +124,38 @@ namespace Microsoft.SCIM
                 }
 
                 throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (this.TryGetMonitor(out IMonitor exitMonitor))
+                {
+                    string message;
+                    if (null == capturedException)
+                    {
+                        message = "BulkRequestController.Post completed successfully. Duration (ms)={0}";
+                    }
+                    else
+                    {
+                        message = "BulkRequestController.Post finished with an exception. Duration (ms)={0} ExceptionType={1}";
+                    }
+
+                    IInformationNotification completionNotification =
+                        (null == capturedException)
+                        ? InformationNotificationFactory.Instance.FormatNotification(
+                            message,
+                            correlationIdentifier,
+                            ServiceNotificationIdentifiers.BulkRequest2ControllerPostException + 2,
+                            stopwatch.Elapsed.TotalMilliseconds)
+                        : InformationNotificationFactory.Instance.FormatNotification(
+                            message,
+                            correlationIdentifier,
+                            ServiceNotificationIdentifiers.BulkRequest2ControllerPostException + 2,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            capturedException.GetType().FullName);
+
+                    exitMonitor.Inform(completionNotification);
+                }
             }
         }
     }

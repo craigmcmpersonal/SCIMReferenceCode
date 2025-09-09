@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -8,6 +8,9 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Linq;
     using System.Runtime.Serialization;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     [DataContract]
     public abstract class Schematized : IJsonSerializable
@@ -36,32 +39,92 @@ namespace Microsoft.SCIM
 
         public void AddSchema(string schemaIdentifier)
         {
-            if (string.IsNullOrWhiteSpace(schemaIdentifier))
+            // -------------------------------------------------------------
+            // Detailed logging injected at entry/exit of AddSchema
+            // -------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Lazily attempt to resolve an IMonitor instance so that we can log.
+            try
             {
-                throw new ArgumentNullException(nameof(schemaIdentifier));
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null; // Swallow failures – logging must never break business logic
             }
 
-            Func<bool> containsFunction =
-                new Func<bool>(
-                    () =>
-                        this
-                        .schemas
-                        .Any(
-                            (string item) =>
-                                string.Equals(
-                                    item,
-                                    schemaIdentifier,
-                                    StringComparison.OrdinalIgnoreCase)));
-
-
-            if (!containsFunction())
+            // Emit entry log if monitor is available
+            if (monitor != null)
             {
-                lock (this.thisLock)
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "Schematized.AddSchema started – schemaIdentifier = {0}",
+                        correlationIdentifier,
+                        null,
+                        string.IsNullOrWhiteSpace(schemaIdentifier) ? "<null or whitespace>" : schemaIdentifier));
+            }
+
+            try
+            {
+                if (string.IsNullOrWhiteSpace(schemaIdentifier))
                 {
-                    if (!containsFunction())
+                    throw new ArgumentNullException(nameof(schemaIdentifier));
+                }
+
+                Func<bool> containsFunction =
+                    new Func<bool>(
+                        () =>
+                            this
+                            .schemas
+                            .Any(
+                                (string item) =>
+                                    string.Equals(
+                                        item,
+                                        schemaIdentifier,
+                                        StringComparison.OrdinalIgnoreCase)));
+
+
+                if (!containsFunction())
+                {
+                    lock (this.thisLock)
                     {
-                        this.schemas.Add(schemaIdentifier);
+                        if (!containsFunction())
+                        {
+                            this.schemas.Add(schemaIdentifier);
+                        }
                     }
+                }
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "Schematized.AddSchema finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
                 }
             }
         }

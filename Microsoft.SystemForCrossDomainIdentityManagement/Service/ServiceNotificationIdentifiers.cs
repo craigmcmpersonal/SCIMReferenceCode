@@ -3,7 +3,7 @@
 namespace Microsoft.SCIM
 {
     // Members are numerically ordered.
-    internal static class ServiceNotificationIdentifiers
+    public static class ServiceNotificationIdentifiers
     {
         public const long BulkRequest2ControllerPostArgumentException = 1;
         public const long BulkRequest2ControllerPostException = 2;
@@ -51,6 +51,8 @@ namespace Microsoft.SCIM
 
         public const long SchematizedMediaTypeFormatterReadFromStream = 36;
         public const long SchematizedMediaTypeFormatterWroteToStream = 37;
+        public const long SchematizedMediaTypeFormatterWriteToStreamStarted = 53;
+        public const long SchematizedMediaTypeFormatterWriteToStreamFinished = 54;
 
         public const long SchemasControllerGetArgumentException = 38;
         public const long SchemasControllerGetException = 39;
@@ -66,5 +68,25 @@ namespace Microsoft.SCIM
         public const long EventsControllerPostException = 47;
         public const long EventsControllerPostNotImplementedException = 48;
         public const long EventsControllerPostNotSupportedException = 49;
+
+        // New identifiers for TokenController
+        public const long TokenControllerGetStarted = 50;
+        public const long TokenControllerGetFinished = 51;
+        public const long TokenControllerGetException = 52;
+
+        // New identifiers for GroupsController AdaptProvider
+        public const long GroupsControllerAdaptProviderStarted = 55;
+        public const long GroupsControllerAdaptProviderFinished = 56;
+        public const long GroupsControllerAdaptProviderException = 57;
+
+        // New identifiers for RootController AdaptProvider
+        public const long RootControllerAdaptProviderStarted = 58;
+        public const long RootControllerAdaptProviderFinished = 59;
+        public const long RootControllerAdaptProviderException = 60;
+
+        // New identifiers for UsersController AdaptProvider
+        public const long UsersControllerAdaptProviderStarted = 61;
+        public const long UsersControllerAdaptProviderFinished = 62;
+        public const long UsersControllerAdaptProviderException = 63;
     }
 }

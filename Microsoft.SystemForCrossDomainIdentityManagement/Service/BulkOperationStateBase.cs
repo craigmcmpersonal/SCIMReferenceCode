@@ -5,7 +5,10 @@
 namespace Microsoft.SCIM
 {
     using System;
-    
+    using System.Diagnostics; // Added for Stopwatch timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
+
     internal abstract class BulkOperationStateBase<TPayload> : IBulkOperationState<TPayload> where TPayload : class
     {
         protected BulkOperationStateBase(
@@ -50,36 +53,97 @@ namespace Microsoft.SCIM
 
         public virtual void Complete(BulkResponseOperation response)
         {
-            if (null == response)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of Complete
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Attempt to resolve an IMonitor instance lazily. Any failure is ignored so
+            // that logging infrastructure issues don't affect business logic.
+            try
             {
-                throw new ArgumentNullException(nameof(response));
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            ErrorResponse errorResponse = response.Response as ErrorResponse;
-            if (this.Context.State != this.Context.PreparedState && null == errorResponse)
+            // Emit entry log if monitor is available
+            if (monitor != null)
             {
-                throw new InvalidOperationException(
-                    SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidStateTransition);
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "BulkOperationStateBase.Complete started – response is null? {0}",
+                        correlationIdentifier,
+                        null,
+                        (response == null).ToString()));
             }
 
-            IBulkOperationState<TPayload> completionState;
-            if (errorResponse != null)
+            try
             {
-                completionState = this.Context.FaultedState;
-            }
-            else
-            {
-                completionState = this.Context.ProcessedState;
-            }
+                if (null == response)
+                {
+                    throw new ArgumentNullException(nameof(response));
+                }
 
-            if (this == completionState)
-            {
-                this.Response = response;
-                this.Context.State = this;
+                ErrorResponse errorResponse = response.Response as ErrorResponse;
+                if (this.Context.State != this.Context.PreparedState && null == errorResponse)
+                {
+                    throw new InvalidOperationException(
+                        SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidStateTransition);
+                }
+
+                IBulkOperationState<TPayload> completionState;
+                if (errorResponse != null)
+                {
+                    completionState = this.Context.FaultedState;
+                }
+                else
+                {
+                    completionState = this.Context.ProcessedState;
+                }
+
+                if (this == completionState)
+                {
+                    this.Response = response;
+                    this.Context.State = this;
+                }
+                else
+                {
+                    completionState.Complete(response);
+                }
             }
-            else
+            catch (Exception ex)
             {
-                completionState.Complete(response);
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "BulkOperationStateBase.Complete finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
             }
         }
 

@@ -5,11 +5,14 @@ namespace Microsoft.SCIM
     using System;
     using System.Collections.Generic;
     using System.Collections.Specialized;
+    using System.Diagnostics; // Added for precise timing
     using System.Globalization;
     using System.Linq;
     using System.Net;
     using System.Web;
     using System.Web.Http;
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
 
     public sealed class ResourceQuery : IResourceQuery
     {
@@ -145,22 +148,81 @@ namespace Microsoft.SCIM
             string value,
             Action<IPaginationParameters, int> action)
         {
-            if (null == action)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of ApplyPaginationParameter
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Resolve monitor lazily to avoid hard dependencies
+            try
             {
-                throw new ArgumentNullException(nameof(action));
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null; // Swallow resolution issues – we don't want logging failures to affect logic
             }
 
-            if (string.IsNullOrWhiteSpace(value))
+            if (monitor != null)
             {
-                return;
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "ResourceQuery.ApplyPaginationParameter started – value = {0}",
+                        correlationIdentifier,
+                        null,
+                        string.IsNullOrWhiteSpace(value) ? "<empty>" : value));
             }
 
-            int parsedValue = int.Parse(value, CultureInfo.InvariantCulture);
-            if (null == this.PaginationParameters)
+            try
             {
-                this.PaginationParameters = new PaginationParameters();
+                if (null == action)
+                {
+                    throw new ArgumentNullException(nameof(action));
+                }
+
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    return;
+                }
+
+                int parsedValue = int.Parse(value, CultureInfo.InvariantCulture);
+                if (null == this.PaginationParameters)
+                {
+                    this.PaginationParameters = new PaginationParameters();
+                }
+                action(this.PaginationParameters, parsedValue);
             }
-            action(this.PaginationParameters, parsedValue);
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "ResourceQuery.ApplyPaginationParameter finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
+            }
         }
 
         private static IReadOnlyCollection<string> ParseAttributes(string attributeExpression)

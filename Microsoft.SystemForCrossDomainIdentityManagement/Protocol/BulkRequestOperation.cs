@@ -9,6 +9,9 @@ namespace Microsoft.SCIM
     using System.Linq;
     using System.Net.Http;
     using System.Runtime.Serialization;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // For resolving IMonitor
+    using Microsoft.AspNetCore.Http; // For IHttpContextAccessor
 
     [DataContract]
     public sealed class BulkRequestOperation : BulkOperation
@@ -49,22 +52,85 @@ namespace Microsoft.SCIM
 
         public static BulkRequestOperation CreatePatchOperation(Uri resource, PatchRequest2 data)
         {
-            if (null == resource)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of CreatePatchOperation
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Attempt to resolve an IMonitor instance lazily. Any failure is ignored so
+            // that logging infrastructure issues don't affect business logic.
+            try
             {
-                throw new ArgumentNullException(nameof(resource));
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            if (null == data)
+            // Emit entry log if monitor is available
+            if (monitor != null)
             {
-                throw new ArgumentNullException(nameof(data));
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "BulkRequestOperation.CreatePatchOperation started – resource={0}, data is null={1}",
+                        correlationIdentifier,
+                        null,
+                        resource == null ? "null" : resource.ToString(),
+                        data == null));
             }
-            PatchRequest2 patchRequest = new PatchRequest2(data.Operations);
-            BulkRequestOperation result = new BulkRequestOperation
+
+            BulkRequestOperation result = null;
+            try
             {
-                Method = ProtocolExtensions.PatchMethod,
-                Path = resource,
-                Data = patchRequest
-            };
+                if (null == resource)
+                {
+                    throw new ArgumentNullException(nameof(resource));
+                }
+
+                if (null == data)
+                {
+                    throw new ArgumentNullException(nameof(data));
+                }
+                PatchRequest2 patchRequest = new PatchRequest2(data.Operations);
+                result = new BulkRequestOperation
+                {
+                    Method = ProtocolExtensions.PatchMethod,
+                    Path = resource,
+                    Data = patchRequest
+                };
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "BulkRequestOperation.CreatePatchOperation finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
+            }
             return result;
         }
 

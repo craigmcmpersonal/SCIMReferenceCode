@@ -11,6 +11,7 @@ namespace Microsoft.SCIM
     using System.Web.Http;
     using Microsoft.AspNetCore.Mvc;
     using Microsoft.AspNetCore.Mvc.WebApiCompatShim;
+    using System.Diagnostics;
 
     public abstract class ControllerTemplate : ControllerBase
     {
@@ -94,9 +95,28 @@ namespace Microsoft.SCIM
         [HttpDelete(ControllerTemplate.AttributeValueIdentifier)]
         public virtual async Task<IActionResult> Delete(string identifier)
         {
+            // Added detailed entry/exit logging
             string correlationIdentifier = null;
+            string localCorrelationIdentifier = Guid.NewGuid().ToString();
+            Stopwatch stopwatch = null;
+            Exception caughtException = null;
+
+            // Emit start log
+            if (this.TryGetMonitor(out IMonitor startMonitor))
+            {
+                IInformationNotification startNotification =
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "ControllerTemplate<T>.Delete started \u2192 identifier={0}",
+                        localCorrelationIdentifier,
+                        ServiceNotificationIdentifiers.ControllerTemplateDeleteArgumentException + 1,
+                        identifier);
+                startMonitor.Inform(startNotification);
+            }
+
             try
             {
+                stopwatch = Stopwatch.StartNew();
+
                 if (string.IsNullOrWhiteSpace(identifier))
                 {
                     return this.BadRequest();
@@ -115,6 +135,7 @@ namespace Microsoft.SCIM
             }
             catch (ArgumentException argumentException)
             {
+                caughtException = argumentException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -129,6 +150,7 @@ namespace Microsoft.SCIM
             }
             catch (HttpResponseException responseException)
             {
+                caughtException = responseException;
                 if (responseException.Response?.StatusCode == HttpStatusCode.NotFound)
                 {
                     return this.NotFound();
@@ -138,6 +160,7 @@ namespace Microsoft.SCIM
             }
             catch (NotImplementedException notImplementedException)
             {
+                caughtException = notImplementedException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -152,6 +175,7 @@ namespace Microsoft.SCIM
             }
             catch (NotSupportedException notSupportedException)
             {
+                caughtException = notSupportedException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -166,6 +190,7 @@ namespace Microsoft.SCIM
             }
             catch (Exception exception)
             {
+                caughtException = exception;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -177,6 +202,26 @@ namespace Microsoft.SCIM
                 }
 
                 throw;
+            }
+            finally
+            {
+                // Emit finish log
+                if (stopwatch != null)
+                {
+                    stopwatch.Stop();
+                }
+
+                if (this.TryGetMonitor(out IMonitor finishMonitor))
+                {
+                    IInformationNotification finishNotification =
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "ControllerTemplate<T>.Delete finished in {0} ms. Exception: {1}",
+                            localCorrelationIdentifier,
+                            ServiceNotificationIdentifiers.ControllerTemplateDeleteArgumentException + 2,
+                            stopwatch != null ? stopwatch.Elapsed.TotalMilliseconds.ToString() : "N/A",
+                            null == caughtException ? "None" : caughtException.GetType().FullName + ": " + caughtException.Message);
+                    finishMonitor.Inform(finishNotification);
+                }
             }
         }
 

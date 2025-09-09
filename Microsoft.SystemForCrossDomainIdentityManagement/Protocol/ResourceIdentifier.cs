@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -6,6 +6,9 @@ namespace Microsoft.SCIM
 {
     using System;
     using System.Globalization;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     public sealed class ResourceIdentifier : IResourceIdentifier
     {
@@ -43,28 +46,93 @@ namespace Microsoft.SCIM
 
         public override bool Equals(object obj)
         {
-            if (obj == null)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of Equals
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Attempt to resolve an IMonitor instance lazily.
+            try
             {
-                return false;
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            IResourceIdentifier otherIdentifier = obj as IResourceIdentifier;
-            if (null == otherIdentifier)
+            if (monitor != null)
             {
-                return false;
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "ResourceIdentifier.Equals started – obj parameter type = {0}",
+                        correlationIdentifier,
+                        null,
+                        obj == null ? "null" : obj.GetType().FullName));
             }
 
-            if (!string.Equals(this.SchemaIdentifier, otherIdentifier.SchemaIdentifier, StringComparison.OrdinalIgnoreCase))
+            bool result = false;
+            try
             {
-                return false;
-            }
+                if (obj == null)
+                {
+                    result = false;
+                }
+                else
+                {
+                    IResourceIdentifier otherIdentifier = obj as IResourceIdentifier;
+                    if (null == otherIdentifier)
+                    {
+                        result = false;
+                    }
+                    else if (!string.Equals(this.SchemaIdentifier, otherIdentifier.SchemaIdentifier, StringComparison.OrdinalIgnoreCase))
+                    {
+                        result = false;
+                    }
+                    else if (!string.Equals(this.Identifier, otherIdentifier.Identifier, StringComparison.OrdinalIgnoreCase))
+                    {
+                        result = false;
+                    }
+                    else
+                    {
+                        result = true;
+                    }
+                }
 
-            if (!string.Equals(this.Identifier, otherIdentifier.Identifier, StringComparison.OrdinalIgnoreCase))
+                return result;
+            }
+            catch (Exception ex)
             {
-                return false;
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
             }
-
-            return true;
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "ResourceIdentifier.Equals finished – duration {0} ms, exception: {1}, result: {2}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none",
+                            result));
+                }
+            }
         }
 
         public override int GetHashCode()

@@ -8,6 +8,7 @@ namespace Microsoft.SCIM
     using System.Web.Http;
     using Microsoft.AspNetCore.Authorization;
     using Microsoft.AspNetCore.Mvc;
+    using System.Diagnostics;
 
     [Route(ServiceConstants.RouteServiceConfiguration)]
     [Authorize]
@@ -22,9 +23,25 @@ namespace Microsoft.SCIM
         public ServiceConfigurationBase Get()
         {
             string correlationIdentifier = null;
+            string localCorrelationIdentifier = Guid.NewGuid().ToString();
+            Stopwatch stopwatch = null;
+            Exception caughtException = null;
+
+            // Emit start log
+            if (this.TryGetMonitor(out IMonitor startMonitor))
+            {
+                IInformationNotification startNotification =
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "ServiceProviderConfigurationController.Get started",
+                        localCorrelationIdentifier,
+                        ServiceNotificationIdentifiers.ServiceProviderConfigurationControllerGetArgumentException + 1);
+                startMonitor.Inform(startNotification);
+            }
 
             try
             {
+                stopwatch = Stopwatch.StartNew();
+
                 HttpRequestMessage request = this.ConvertRequest();
                 if (!request.TryGetRequestIdentifier(out correlationIdentifier))
                 {
@@ -42,6 +59,7 @@ namespace Microsoft.SCIM
             }
             catch (ArgumentException argumentException)
             {
+                caughtException = argumentException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -56,6 +74,7 @@ namespace Microsoft.SCIM
             }
             catch (NotImplementedException notImplementedException)
             {
+                caughtException = notImplementedException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -70,6 +89,7 @@ namespace Microsoft.SCIM
             }
             catch (NotSupportedException notSupportedException)
             {
+                caughtException = notSupportedException;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -84,6 +104,7 @@ namespace Microsoft.SCIM
             }
             catch (Exception exception)
             {
+                caughtException = exception;
                 if (this.TryGetMonitor(out IMonitor monitor))
                 {
                     IExceptionNotification notification =
@@ -95,6 +116,25 @@ namespace Microsoft.SCIM
                 }
 
                 throw;
+            }
+            finally
+            {
+                if (stopwatch != null)
+                {
+                    stopwatch.Stop();
+                }
+
+                if (this.TryGetMonitor(out IMonitor finishMonitor))
+                {
+                    IInformationNotification finishNotification =
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "ServiceProviderConfigurationController.Get finished in {0} ms. Exception: {1}",
+                            localCorrelationIdentifier,
+                            ServiceNotificationIdentifiers.ServiceProviderConfigurationControllerGetArgumentException + 2,
+                            stopwatch != null ? stopwatch.Elapsed.TotalMilliseconds.ToString() : "N/A",
+                            caughtException == null ? "None" : caughtException.GetType().FullName + ": " + caughtException.Message);
+                    finishMonitor.Inform(finishNotification);
+                }
             }
         }
     }

@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -8,6 +8,9 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Globalization;
     using System.Text.RegularExpressions;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     public sealed class Path : IPath
     {
@@ -140,57 +143,122 @@ namespace Microsoft.SCIM
 
         public static bool TryParse(string pathExpression, out IPath path)
         {
-            path = null;
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of TryParse
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+            IMonitor monitor = null;
 
-            if (string.IsNullOrWhiteSpace(pathExpression))
+            // Lazily resolve an IMonitor instance; failures are swallowed so that
+            // the business logic remains unaffected if the logging infrastructure
+            // is unavailable.
+            try
             {
-                throw new ArgumentNullException(Path.ArgumentNamePathExpression);
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            Path buffer = new Path(pathExpression);
-
-            string expression = pathExpression;
-
-            if (Path.TryExtractSchemaIdentifier(pathExpression, out string schemaIdentifier))
+            // Emit entry log
+            if (monitor != null)
             {
-                expression = expression.Substring(schemaIdentifier.Length + 1);
-                buffer.SchemaIdentifier = schemaIdentifier;
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "Path.TryParse started – expression = {0}",
+                        correlationIdentifier,
+                        null,
+                        string.IsNullOrWhiteSpace(pathExpression) ? "<empty>" : pathExpression));
             }
 
-            int seperatorIndex = expression.IndexOf(Path.SeperatorAttributes, StringComparison.InvariantCulture);
-            if (seperatorIndex >= 0)
+            // -----------------------------------------------------------------
+            // Original method logic, preserved as-is inside try/catch/finally
+            // -----------------------------------------------------------------
+            try
             {
-                string valuePathExpression = expression.Substring(seperatorIndex + 1);
+                path = null;
 
-                expression = expression.Substring(0, seperatorIndex);
-
-                if (!Path.TryParse(valuePathExpression, out IPath valuePath))
+                if (string.IsNullOrWhiteSpace(pathExpression))
                 {
-                    return false;
+                    throw new ArgumentNullException(Path.ArgumentNamePathExpression);
                 }
-                buffer.ValuePath = valuePath;
-                buffer.SubAttributes = Array.Empty<IFilter>();
-            }
 
-            Match match = Path.RegularExpression.Value.Match(expression);
-            if (!match.Success)
-            {
-                buffer.AttributePath = expression;
-                buffer.SubAttributes = Array.Empty<IFilter>();
-            }
-            else
-            {
-                buffer.AttributePath = match.Groups[Path.ConstructNameValuePath].Value;
-                string filterExpression = match.Groups[Path.ConstructNameSubAttributes].Value;
-                if (!Filter.TryParse(filterExpression, out IReadOnlyCollection<IFilter> filters))
+                Path buffer = new Path(pathExpression);
+
+                string expression = pathExpression;
+
+                if (Path.TryExtractSchemaIdentifier(pathExpression, out string schemaIdentifier))
                 {
-                    return false;
+                    expression = expression.Substring(schemaIdentifier.Length + 1);
+                    buffer.SchemaIdentifier = schemaIdentifier;
                 }
-                buffer.SubAttributes = filters;
-            }
 
-            path = buffer;
-            return true;
+                int seperatorIndex = expression.IndexOf(Path.SeperatorAttributes, StringComparison.InvariantCulture);
+                if (seperatorIndex >= 0)
+                {
+                    string valuePathExpression = expression.Substring(seperatorIndex + 1);
+
+                    expression = expression.Substring(0, seperatorIndex);
+
+                    if (!Path.TryParse(valuePathExpression, out IPath valuePath))
+                    {
+                        return false;
+                    }
+                    buffer.ValuePath = valuePath;
+                    buffer.SubAttributes = Array.Empty<IFilter>();
+                }
+
+                Match match = Path.RegularExpression.Value.Match(expression);
+                if (!match.Success)
+                {
+                    buffer.AttributePath = expression;
+                    buffer.SubAttributes = Array.Empty<IFilter>();
+                }
+                else
+                {
+                    buffer.AttributePath = match.Groups[Path.ConstructNameValuePath].Value;
+                    string filterExpression = match.Groups[Path.ConstructNameSubAttributes].Value;
+                    if (!Filter.TryParse(filterExpression, out IReadOnlyCollection<IFilter> filters))
+                    {
+                        return false;
+                    }
+                    buffer.SubAttributes = filters;
+                }
+
+                path = buffer;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "Path.TryParse finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
+            }
         }
 
         public override string ToString()

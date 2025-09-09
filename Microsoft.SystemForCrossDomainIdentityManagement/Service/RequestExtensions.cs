@@ -9,6 +9,9 @@ namespace Microsoft.SCIM
     using System.Web.Http;
     using System.Collections.Generic;
     using Newtonsoft.Json;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // For resolving IMonitor
+    using Microsoft.AspNetCore.Http; // For IHttpContextAccessor
 
     public static class RequestExtensions
     {
@@ -208,29 +211,90 @@ namespace Microsoft.SCIM
 
         public static Queue<IBulkOperationContext> EnqueueOperations(this IRequest<BulkRequest2> request)
         {
-            if (null == request)
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of EnqueueOperations
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Resolve IMonitor lazily to avoid constructor changes
+            try
             {
-                throw new ArgumentNullException(nameof(request));
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            if (null == request.Payload)
+            // Emit entry log
+            if (monitor != null)
             {
-                throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "RequestExtensions.EnqueueOperations started – request is null: {0}",
+                        correlationIdentifier,
+                        null,
+                        request == null ? "true" : "false"));
             }
 
-            List<IBulkCreationOperationContext> creations = new List<IBulkCreationOperationContext>();
-            List<IBulkUpdateOperationContext> updates = new List<IBulkUpdateOperationContext>();
-            List<IBulkOperationContext> operations = new List<IBulkOperationContext>();
-
-            foreach (BulkRequestOperation operation in request.Payload.Operations)
+            Queue<IBulkOperationContext> result = null;
+            try
             {
-                request.Enlist(operation, operations, creations, updates);
+                if (null == request)
+                {
+                    throw new ArgumentNullException(nameof(request));
+                }
+
+                if (null == request.Payload)
+                {
+                    throw new ArgumentException(SystemForCrossDomainIdentityManagementServiceResources.ExceptionInvalidRequest);
+                }
+
+                List<IBulkCreationOperationContext> creations = new List<IBulkCreationOperationContext>();
+                List<IBulkUpdateOperationContext> updates = new List<IBulkUpdateOperationContext>();
+                List<IBulkOperationContext> operations = new List<IBulkOperationContext>();
+
+                foreach (BulkRequestOperation operation in request.Payload.Operations)
+                {
+                    request.Enlist(operation, operations, creations, updates);
+                }
+
+                result = new Queue<IBulkOperationContext>(operations.Count);
+                foreach (IBulkOperationContext operation in operations)
+                {
+                    result.Enqueue(operation);
+                }
             }
-
-            Queue<IBulkOperationContext> result = new Queue<IBulkOperationContext>(operations.Count);
-            foreach (IBulkOperationContext operation in operations)
+            catch (Exception ex)
             {
-                result.Enqueue(operation);
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "RequestExtensions.EnqueueOperations finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
             }
             return result;
         }

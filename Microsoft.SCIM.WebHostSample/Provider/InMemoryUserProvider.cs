@@ -9,6 +9,9 @@ namespace Microsoft.SCIM.WebHostSample.Provider
     using System.Net;
     using System.Threading.Tasks;
     using System.Web.Http;
+    using System.Diagnostics; // For Stopwatch
+    using Microsoft.AspNetCore.Http; // For IHttpContextAccessor
+    using Microsoft.Extensions.DependencyInjection; // For GetRequiredService
     using Microsoft.SCIM;
 
     public class InMemoryUserProvider : ProviderBase
@@ -22,38 +25,99 @@ namespace Microsoft.SCIM.WebHostSample.Provider
 
         public override Task<Resource> CreateAsync(Resource resource, string correlationIdentifier)
         {
-            if (resource.Identifier != null)
+            // -------------------------------------------------------------
+            // Detailed entry/exit logging injected for CreateAsync method
+            // -------------------------------------------------------------
+
+            // Attempt to resolve an IMonitor instance lazily via HttpContext
+            IMonitor monitor = null;
+            IHttpContextAccessor httpContextAccessor = null;
+            try
             {
-                throw new HttpResponseException(HttpStatusCode.BadRequest);
+                httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                // Swallow – logging is best-effort; proceed even if we cannot obtain a monitor
             }
 
-            Core2EnterpriseUser user = resource as Core2EnterpriseUser;
-            if (string.IsNullOrWhiteSpace(user.UserName))
+            string correlationId = !string.IsNullOrWhiteSpace(correlationIdentifier) ? correlationIdentifier : Guid.NewGuid().ToString();
+            Stopwatch stopwatch = null;
+            Exception caughtException = null;
+
+            if (monitor != null)
             {
-                throw new HttpResponseException(HttpStatusCode.BadRequest);
+                stopwatch = Stopwatch.StartNew();
+                string userNameForLog = (resource as Core2EnterpriseUser)?.UserName;
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "InMemoryUserProvider.CreateAsync started – userName=" + userNameForLog,
+                        correlationId,
+                        null));
             }
 
-            IEnumerable<Core2EnterpriseUser> exisitingUsers = this.storage.Users.Values;
-            if
-            (
-                exisitingUsers.Any(
-                    (Core2EnterpriseUser exisitingUser) =>
-                        string.Equals(exisitingUser.UserName, user.UserName, StringComparison.Ordinal))
-            )
+            try
             {
-                throw new HttpResponseException(HttpStatusCode.Conflict);
+                if (resource.Identifier != null)
+                {
+                    throw new HttpResponseException(HttpStatusCode.BadRequest);
+                }
+
+                Core2EnterpriseUser user = resource as Core2EnterpriseUser;
+                if (string.IsNullOrWhiteSpace(user.UserName))
+                {
+                    throw new HttpResponseException(HttpStatusCode.BadRequest);
+                }
+
+                IEnumerable<Core2EnterpriseUser> exisitingUsers = this.storage.Users.Values;
+                if
+                (
+                    exisitingUsers.Any(
+                        (Core2EnterpriseUser exisitingUser) =>
+                            string.Equals(exisitingUser.UserName, user.UserName, StringComparison.Ordinal))
+                )
+                {
+                    throw new HttpResponseException(HttpStatusCode.Conflict);
+                }
+
+                // Update metadata
+                DateTime created = DateTime.UtcNow;
+                user.Metadata.Created = created;
+                user.Metadata.LastModified = created; 
+                
+                string resourceIdentifier = Guid.NewGuid().ToString();
+                resource.Identifier = resourceIdentifier;
+                this.storage.Users.Add(resourceIdentifier, user);
+
+                return Task.FromResult(resource);
             }
-
-            // Update metadata
-            DateTime created = DateTime.UtcNow;
-            user.Metadata.Created = created;
-            user.Metadata.LastModified = created; 
-            
-            string resourceIdentifier = Guid.NewGuid().ToString();
-            resource.Identifier = resourceIdentifier;
-            this.storage.Users.Add(resourceIdentifier, user);
-
-            return Task.FromResult(resource);
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationId,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                if (monitor != null && stopwatch != null)
+                {
+                    stopwatch.Stop();
+                    long elapsedNanoseconds = (long)(stopwatch.ElapsedTicks * (1_000_000_000.0 / Stopwatch.Frequency));
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "InMemoryUserProvider.CreateAsync finished – duration=" + elapsedNanoseconds + "ns, exception=" + (caughtException == null ? "none" : caughtException.GetType().Name + ": " + caughtException.Message),
+                            correlationId,
+                            null));
+                }
+            }
         }
 
         public override Task DeleteAsync(IResourceIdentifier resourceIdentifier, string correlationIdentifier)

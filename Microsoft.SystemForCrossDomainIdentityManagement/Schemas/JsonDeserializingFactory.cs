@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -10,6 +10,9 @@ namespace Microsoft.SCIM
     using System.Runtime.Serialization;
     using System.Runtime.Serialization.Json;
     using System.Threading;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     public abstract class JsonDeserializingFactory<TDataContract> : IJsonNormalizationBehavior
     {
@@ -51,50 +54,110 @@ namespace Microsoft.SCIM
 
         public virtual TDataContract Create(IReadOnlyDictionary<string, object> json)
         {
-            if (null == json)
-            {
-                throw new ArgumentNullException(nameof(json));
-            }
+            // -----------------------------------------------------------------
+            // Detailed logging injected at entry/exit of Create(IReadOnlyDictionary<...>)
+            // -----------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
 
-            IReadOnlyDictionary<string, object> normalizedJson = this.Normalize(json);
-            string serialized = JsonFactory.Instance.Create(normalizedJson, this.AcceptLargeObjects);
-
-            MemoryStream stream = null;
+            // Attempt to resolve an IMonitor instance lazily. Any failure is ignored so that
+            // logging infrastructure issues don't affect business logic.
             try
             {
-                stream = new MemoryStream();
-                Stream streamed = stream;
-                StreamWriter writer = null;
+                IHttpContextAccessor httpContextAccessor = new HttpContextAccessor();
+                monitor = httpContextAccessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
+            }
+
+            if (monitor != null)
+            {
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "JsonDeserializingFactory.Create started – AcceptLargeObjects = {0}",
+                        correlationIdentifier,
+                        null,
+                        this.AcceptLargeObjects));
+            }
+
+            try
+            {
+                if (null == json)
+                {
+                    throw new ArgumentNullException(nameof(json));
+                }
+
+                IReadOnlyDictionary<string, object> normalizedJson = this.Normalize(json);
+                string serialized = JsonFactory.Instance.Create(normalizedJson, this.AcceptLargeObjects);
+
+                MemoryStream stream = null;
                 try
                 {
-                    writer = new StreamWriter(stream);
-                    stream = null;
-                    writer.Write(serialized);
-                    writer.Flush();
+                    stream = new MemoryStream();
+                    Stream streamed = stream;
+                    StreamWriter writer = null;
+                    try
+                    {
+                        writer = new StreamWriter(stream);
+                        stream = null;
+                        writer.Write(serialized);
+                        writer.Flush();
 
-                    streamed.Position = 0;
-                    TDataContract result =
-                        (TDataContract)JsonDeserializingFactory<TDataContract>.JsonSerializer.Value.ReadObject(
-                            streamed);
-                    return result;
+                        streamed.Position = 0;
+                        TDataContract result =
+                            (TDataContract)JsonDeserializingFactory<TDataContract>.JsonSerializer.Value.ReadObject(
+                                streamed);
+                        return result;
+                    }
+                    finally
+                    {
+                        if (writer != null)
+                        {
+                            writer.Close();
+                            writer = null;
+                        }
+                    }
                 }
                 finally
                 {
-                    if (writer != null)
+                    if (stream != null)
                     {
-                        writer.Close();
-                        writer = null;
+                        stream.Close();
+#pragma warning disable IDE0059 // Value assigned to symbol is never used
+                        stream = null;
+#pragma warning restore IDE0059 // Value assigned to symbol is never used
                     }
                 }
             }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
             finally
             {
-                if (stream != null)
+                stopwatch.Stop();
+                if (monitor != null)
                 {
-                    stream.Close();
-#pragma warning disable IDE0059 // Value assigned to symbol is never used
-                    stream = null;
-#pragma warning restore IDE0059 // Value assigned to symbol is never used
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "JsonDeserializingFactory.Create finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
                 }
             }
         }

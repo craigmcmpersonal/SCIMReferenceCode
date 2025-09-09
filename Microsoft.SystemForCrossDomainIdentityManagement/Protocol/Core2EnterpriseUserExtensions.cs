@@ -1,4 +1,4 @@
-﻿//------------------------------------------------------------
+//------------------------------------------------------------
 // Copyright (c) Microsoft Corporation.  All rights reserved.
 //------------------------------------------------------------
 
@@ -8,6 +8,9 @@ namespace Microsoft.SCIM
     using System.Collections.Generic;
     using System.Linq;
     using Newtonsoft.Json;
+    using System.Diagnostics; // Added for precise timing
+    using Microsoft.Extensions.DependencyInjection; // Added for resolving IMonitor
+    using Microsoft.AspNetCore.Http; // Added for IHttpContextAccessor
 
     public static class Core2EnterpriseUserExtensions
     {
@@ -36,53 +39,113 @@ namespace Microsoft.SCIM
 
         public static void Apply(this Core2EnterpriseUser user, PatchRequest2 patch)
         {
-            if (null == user)
+            // -------------------------------------------------------------
+            // Logging injected at entry/exit of Apply(Core2EnterpriseUser, PatchRequest2)
+            // -------------------------------------------------------------
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Exception caughtException = null;
+            IMonitor monitor = null;
+            string correlationIdentifier = Guid.NewGuid().ToString();
+
+            // Resolve monitor lazily – ignore failures so business logic proceeds.
+            try
             {
-                throw new ArgumentNullException(nameof(user));
+                IHttpContextAccessor accessor = new HttpContextAccessor();
+                monitor = accessor.HttpContext?.RequestServices?.GetRequiredService<IMonitor>();
+            }
+            catch
+            {
+                monitor = null;
             }
 
-            if (null == patch)
+            // Emit entry log
+            if (monitor != null)
             {
-                return;
+                monitor.Inform(
+                    InformationNotificationFactory.Instance.FormatNotification(
+                        "Core2EnterpriseUserExtensions.Apply started – operations count = {0}",
+                        correlationIdentifier,
+                        null,
+                        patch?.Operations == null ? 0 : patch.Operations.Count));
             }
 
-            if (null == patch.Operations || !patch.Operations.Any())
+            try
             {
-                return;
-            }
-
-            foreach (PatchOperation2Combined operation in patch.Operations)
-            {
-                PatchOperation2 operationInternal = new PatchOperation2()
+                if (null == user)
                 {
-                    OperationName = operation.OperationName,
-                    Path = operation.Path
-                };
+                    throw new ArgumentNullException(nameof(user));
+                }
 
-                OperationValue[] values =
-                    JsonConvert.DeserializeObject<OperationValue[]>(
-                        operation.Value,
-                        ProtocolConstants.JsonSettings.Value);
-
-                if (values == null)
+                if (null == patch)
                 {
-                    string value =
-                        JsonConvert.DeserializeObject<string>(operation.Value, ProtocolConstants.JsonSettings.Value);
-                    OperationValue valueSingle = new OperationValue()
+                    return;
+                }
+
+                if (null == patch.Operations || !patch.Operations.Any())
+                {
+                    return;
+                }
+
+                foreach (PatchOperation2Combined operation in patch.Operations)
+                {
+                    PatchOperation2 operationInternal = new PatchOperation2()
                     {
-                        Value = value
+                        OperationName = operation.OperationName,
+                        Path = operation.Path
                     };
-                    operationInternal.AddValue(valueSingle);
-                }
-                else
-                {
-                    foreach (OperationValue value in values)
-                    {
-                        operationInternal.AddValue(value);
-                    }
-                }
 
-                user.Apply(operationInternal);
+                    OperationValue[] values =
+                        JsonConvert.DeserializeObject<OperationValue[]>(
+                            operation.Value,
+                            ProtocolConstants.JsonSettings.Value);
+
+                    if (values == null)
+                    {
+                        string value =
+                            JsonConvert.DeserializeObject<string>(operation.Value, ProtocolConstants.JsonSettings.Value);
+                        OperationValue valueSingle = new OperationValue()
+                        {
+                            Value = value
+                        };
+                        operationInternal.AddValue(valueSingle);
+                    }
+                    else
+                    {
+                        foreach (OperationValue value in values)
+                        {
+                            operationInternal.AddValue(value);
+                        }
+                    }
+
+                    user.Apply(operationInternal);
+                }
+            }
+            catch (Exception ex)
+            {
+                caughtException = ex;
+                if (monitor != null)
+                {
+                    monitor.Report(
+                        ExceptionNotificationFactory.Instance.CreateNotification(
+                            ex,
+                            correlationIdentifier,
+                            null));
+                }
+                throw;
+            }
+            finally
+            {
+                stopwatch.Stop();
+                if (monitor != null)
+                {
+                    monitor.Inform(
+                        InformationNotificationFactory.Instance.FormatNotification(
+                            "Core2EnterpriseUserExtensions.Apply finished – duration {0} ms, exception: {1}",
+                            correlationIdentifier,
+                            null,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            caughtException != null ? caughtException.Message : "none"));
+                }
             }
         }
 
